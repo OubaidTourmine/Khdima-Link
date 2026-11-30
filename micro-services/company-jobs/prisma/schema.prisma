@@ -36,8 +36,10 @@ model Job {
   description String
   location    String
   workMode    WorkMode
-  status JobStatus @default(DRAFT)
-
+  status JobStatus @default(PUBLISHED)
+  skills       String[] @default([])
+  requirements String[] @default([])
+  responsibilities String[] @default([])
   companyId Int
   company   Company @relation(fields: [companyId], references: [id])
 }

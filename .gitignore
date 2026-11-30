@@ -1,6 +1,4 @@
-.env
-.env.*
-!.env.example
+
 /backups/
 build/
 *.log
@@ -12,4 +10,12 @@ logs/
 .DS_Store
 .vscode/
 .md
-readme/
+.idea/
+.env
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env.*
+!.env.example
+micro-services/company-jobs/src/generated/

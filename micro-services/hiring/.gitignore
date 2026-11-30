@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# TypeScript build output
+dist/
+*.tsbuildinfo
+
+# Generated Prisma Client
+src/generated/
+
+# Uploaded CV files
+uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system / editor files
+.DS_Store
+.vscode/
+.idea/

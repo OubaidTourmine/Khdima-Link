@@ -11,14 +11,19 @@ export async function getPaginatedJobs(page : number , limit : number , search :
             description : job.description,
             location : job.location, 
             workMode : job.workMode,
-            companyName : job.company.name
+            companyName : job.company.name,
+            skills : job.skills,
+            requirements : job.requirements,
+            responsibilities : job.responsibilities
+            
+            
         }))
     return {
         "page" : page,
         "limit" : limit,
         "skip" : skip,
         "total" : totalJobs ,
-        "totalPages" :   Math.ceil(totalJobs / limit) , 
+        "totalPages" :   Math.ceil(totalJobs / limit) ,
         "jobs" : jobs
     }
 }
@@ -34,6 +39,9 @@ export async function getJobById(id: number) {
         description : job.description,
         location : job.location, 
         workMode : job.workMode,
-        companyName : job.company.name
+        companyName : job.company.name,
+        skills : job.skills,
+        requirements : job.requirements,
+        responsibilities : job.requirements
     }
 }
