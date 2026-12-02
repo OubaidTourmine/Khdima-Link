@@ -1,0 +1,236 @@
+import { Icon } from '../ui/Icon';
+import { FormField } from '../ui/FormField';
+import { SocialButton } from '../ui/SocialButton';
+import { AuthFooter } from './AuthFooter';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { validateSignUp } from '../../utils/validateSignUp';
+import type { SignUpErrors } from '../../utils/validateSignUp';
+
+import { mockRegister } from '../../services/mockAuth';
+import type { RegisterData } from '../../types/auth';
+
+type SignUpFormProps = {
+  role: 'CANDIDATE' | 'RECRUITER';
+};
+
+export function SignUpForm({ role }: SignUpFormProps) {
+  // Keep the sign-up errors from the latest submit in React state.
+  const [errors, setErrors] = useState<SignUpErrors>({});
+  const [serverError, setServerError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Run client-side checks; this does not create an account yet.
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (isSubmitting) {
+      return;
+    }
+
+    setServerError('');
+    setSuccessMessage('');
+
+    const nextErrors = validateSignUp(event.currentTarget);
+
+    // Show new messages and clear old errors from fixed fields.
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    const form = event.currentTarget;
+
+    const firstNameInput = form.elements.namedItem('firstName') as HTMLInputElement;
+    const lastNameInput = form.elements.namedItem('lastName') as HTMLInputElement;
+    const emailInput = form.elements.namedItem('email') as HTMLInputElement;
+    const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
+
+    const data: RegisterData = {
+      firstName: firstNameInput.value.trim(),
+      lastName: lastNameInput.value.trim(),
+      email: emailInput.value.trim(),
+      password: passwordInput.value,
+      role,
+    };
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await mockRegister(data);
+
+      if (response.status === 409) {
+        setServerError('This email already has an account.');
+        return;
+      }
+
+      if (response.status !== 201) {
+        setServerError('Could not create your account. Please try again.');
+        return;
+      }
+
+      setSuccessMessage('Account creation simulated. No real account was saved.');
+    } catch {
+      setServerError('Something went wrong. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="flex w-full flex-col items-center justify-center px-6 py-8 lg:w-1/2">
+      <div className="my-auto w-full max-w-md">
+        <div className="mb-6">
+          <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-container/30 px-3 py-1 text-xs font-bold uppercase tracking-wide text-on-primary-container">            <Icon name="person_add" className="text-[14px]" />
+            <span>Join KhdimaLink</span>
+          </div>
+          <h1 className="mb-2 text-2xl font-extrabold tracking-tight text-[#10131A] sm:text-3xl">
+            Create an account
+          </h1>
+          <p className="text-sm leading-relaxed text-secondary">
+            Join KhdimaLink to discover curated tech roles and connect directly with hiring teams.
+          </p>
+        </div>
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+          {serverError && (
+            <p
+              role="alert"
+              className="rounded-lg bg-primary-container/30 p-3 text-sm text-on-surface"
+            >
+              {serverError}
+            </p>
+          )}
+
+          {successMessage && (
+            <p
+              role="status"
+              className="rounded-lg bg-primary-container/30 p-3 text-sm text-on-surface"
+            >
+              {successMessage}
+            </p>
+          )}
+
+          <input type="hidden" name="role" value={role} />
+          <FormField
+            id="first-name"
+            name="firstName"
+            label="First Name"
+            icon="person"
+            type="text"
+            placeholder="Jane"
+            autoComplete="given-name"
+            error={errors.firstName}
+          />
+
+          <FormField
+            id="last-name"
+            name="lastName"
+            label="Last Name"
+            icon="person"
+            type="text"
+            placeholder="Doe"
+            autoComplete="family-name"
+            error={errors.lastName}
+          />
+          <FormField
+            id="signup-email"
+            name="email"
+            label="Email"
+            icon="mail"
+            type="email"
+            placeholder="name@example.com"
+            autoComplete="email"
+            error={errors.email}
+          />
+          <FormField
+            id="signup-password"
+            name="password"
+            label="Create Password"
+            icon="lock"
+            type="password"
+            placeholder="12–128 characters"
+            autoComplete="new-password"
+            error={errors.password}
+          />
+          <FormField
+            id="confirm-password"
+            name="confirmPassword"
+            label="Confirm Password"
+            icon="lock"
+            type="password"
+            placeholder="Repeat your password"
+            autoComplete="new-password"
+            error={errors.confirmPassword}
+          />
+
+          <div className="flex items-start gap-2">
+            <input
+              id="signup-terms"
+              name="terms"
+              type="checkbox"
+              required
+              className="mt-1 accent-primary"
+              aria-invalid={Boolean(errors.terms)}
+              aria-describedby={errors.terms ? 'signup-terms-error' : undefined}
+            />
+
+            <label htmlFor="signup-terms" className="text-sm text-secondary">
+              I agree to the {' '}
+              <a href="/terms" className="font-bold text-[#10131A] no-underline hover:underline">
+                Terms of Service
+              </a>
+              {' and '}
+              <a href="/privacy-policy" className="font-bold text-[#10131A] no-underline hover:underline">
+                Privacy Policy.
+              </a>
+            </label>
+          </div>
+          {/* Terms is not a FormField, so show its error separately. */}
+          {errors.terms && (
+            <p id="signup-terms-error" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {errors.terms}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#10131A] px-4 py-3 font-bold text-white transition-colors hover:bg-[#20242E] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? 'Creating account...' : 'Create account'}
+            <Icon name="arrow_forward" className="text-[20px]" />
+          </button>
+        </form>
+
+        <div className="my-6 flex items-center gap-3">
+          <span className="h-px flex-1 bg-outline-variant/50" />
+          <span className="text-xs text-secondary">
+            OR CONTINUE WITH
+          </span>
+          <span className="h-px flex-1 bg-outline-variant/50" />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <SocialButton>
+            <img src="/google.png" alt="" className="h-4 w-4 shrink-0" />
+            Google
+          </SocialButton>
+          <SocialButton>
+            <img src="/42.png" alt="" className="h-4 w-4 shrink-0" />
+            Network
+          </SocialButton>
+        </div>
+
+        <p className="mt-6 text-center text-sm text-secondary ">
+          Already have an account? {' '}
+          <a href="/sign-in" className="font-bold text-[#10131A] no-underline hover:underline">
+            Sign in
+          </a>
+        </p>
+      </div>
+
+      <AuthFooter />
+    </section>
+  );
+}

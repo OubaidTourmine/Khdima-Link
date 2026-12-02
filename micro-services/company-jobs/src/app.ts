@@ -10,8 +10,8 @@ app.get("/health", (_req, res) => {
   });
 });
 
-
 app.use("/api/company-jobs/jobs" , RouterJobs)
 app.use(errorHandler)
 
 export default app
+

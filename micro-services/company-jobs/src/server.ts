@@ -1,5 +1,6 @@
 import app from "./app.js";
 
-app.listen(3000 , ()=>{
-    console.log("Jobs API running on port 3000");
-})
+const port = Number(process.env.PORT ?? 3001);
+app.listen(port, () => {
+    console.log(`Jobs API running on port ${port}`);
+});

@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Job" ADD COLUMN     "requirements" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN     "skills" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ALTER COLUMN "status" SET DEFAULT 'PUBLISHED';
