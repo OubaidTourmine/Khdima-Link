@@ -55,6 +55,9 @@ create_app_database \
     "$COMPANY_DB_PASSWORD" \
     "$COMPANY_DB"
 
+create_app_database "$HIRING_DB_USER" "$HIRING_DB_PASSWORD" "$HIRING_DB"
+create_app_database "$IDENTITY_DB_USER" "$IDENTITY_DB_PASSWORD" "$IDENTITY_DB"
+
 create_app_database \
     "$COMMUNICATION_DB_USER" \
     "$COMMUNICATION_DB_PASSWORD" \

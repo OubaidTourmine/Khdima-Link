@@ -1,17 +1,3 @@
-// import { AuthVisual } from '../components/site/AuthVisual';
-// import { SignInForm } from '../components/site/SignInForm';
-
-// export function SignIn() {
-//   return (
-//     <main className="flex min-h-screen flex-col bg-surface p-4 font-body-md text-on-surface lg:flex-row">
-//       <AuthVisual
-//         description="Sign in to access curated executive roles, manage applications, and connect directly with hiring teams."
-//       />
-//       <SignInForm />
-//     </main>
-//   );
-// }
-
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { AuthVisual } from '../components/site/AuthVisual';
@@ -41,7 +27,7 @@ export function SignIn() {
           <p className="text-secondary">{session.user.email}</p>
 
           <p role="status" className="text-sm text-secondary">
-            Mock session is active.
+            You are signed in.
           </p>
         </section>
       ) : (

@@ -6,22 +6,24 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { validateSignUp } from '../../utils/validateSignUp';
 import type { SignUpErrors } from '../../utils/validateSignUp';
-
-import { mockRegister } from '../../services/mockAuth';
+import { register } from '../../services/auth';
 import type { RegisterData } from '../../types/auth';
+import { SignUpRoleSelector } from '../ui/SignUpRoleSelector';
 
 type SignUpFormProps = {
   role: 'CANDIDATE' | 'RECRUITER';
 };
 
 export function SignUpForm({ role }: SignUpFormProps) {
+  const [selectedRole, setSelectedRole] =
+    useState<RegisterData['role']>(role);
   // Keep the sign-up errors from the latest submit in React state.
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [serverError, setServerError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Run client-side checks; this does not create an account yet.
+  // Validate the form before sending a registration request to the API.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -53,13 +55,13 @@ export function SignUpForm({ role }: SignUpFormProps) {
       lastName: lastNameInput.value.trim(),
       email: emailInput.value.trim(),
       password: passwordInput.value,
-      role,
+      role: selectedRole,
     };
 
     setIsSubmitting(true);
 
     try {
-      const response = await mockRegister(data);
+      const response = await register(data);
 
       if (response.status === 409) {
         setServerError('This email already has an account.');
@@ -71,7 +73,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
         return;
       }
 
-      setSuccessMessage('Account creation simulated. No real account was saved.');
+      setSuccessMessage('Account created successfully. Please sign in.');
     } catch {
       setServerError('Something went wrong. Please try again.');
     } finally {
@@ -80,9 +82,9 @@ export function SignUpForm({ role }: SignUpFormProps) {
   }
 
   return (
-    <section className="flex w-full flex-col items-center justify-center px-6 py-8 lg:w-1/2">
+    <section className="flex w-full flex-col items-center justify-center px-2 py-6 sm:px-8 lg:w-1/2 lg:px-12">
       <div className="my-auto w-full max-w-md">
-        <div className="mb-6">
+        <div className="mb-4">
           <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-container/30 px-3 py-1 text-xs font-bold uppercase tracking-wide text-on-primary-container">            <Icon name="person_add" className="text-[14px]" />
             <span>Join KhdimaLink</span>
           </div>
@@ -97,7 +99,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
           {serverError && (
             <p
               role="alert"
-              className="rounded-lg bg-primary-container/30 p-3 text-sm text-on-surface"
+              className="rounded-lg bg-linear-to-r from-primary-container/60 to-primary-container/20 p-3 text-sm text-on-surface"
             >
               {serverError}
             </p>
@@ -112,28 +114,37 @@ export function SignUpForm({ role }: SignUpFormProps) {
             </p>
           )}
 
-          <input type="hidden" name="role" value={role} />
-          <FormField
-            id="first-name"
-            name="firstName"
-            label="First Name"
-            icon="person"
-            type="text"
-            placeholder="Jane"
-            autoComplete="given-name"
-            error={errors.firstName}
+          {/* selector sign-up */}
+          <SignUpRoleSelector
+            selectedRole={selectedRole}
+            onRoleChange={setSelectedRole}
+            disabled={isSubmitting} // stop switching in Submitting
           />
 
-          <FormField
-            id="last-name"
-            name="lastName"
-            label="Last Name"
-            icon="person"
-            type="text"
-            placeholder="Doe"
-            autoComplete="family-name"
-            error={errors.lastName}
-          />
+          <input type="hidden" name="role" value={selectedRole} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField
+              id="first-name"
+              name="firstName"
+              label="First Name"
+              icon="person"
+              type="text"
+              placeholder="Jane"
+              autoComplete="given-name"
+              error={errors.firstName}
+            />
+
+            <FormField
+              id="last-name"
+              name="lastName"
+              label="Last Name"
+              icon="person"
+              type="text"
+              placeholder="Doe"
+              autoComplete="family-name"
+              error={errors.lastName}
+            />
+          </div>
           <FormField
             id="signup-email"
             name="email"
@@ -189,7 +200,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
           </div>
           {/* Terms is not a FormField, so show its error separately. */}
           {errors.terms && (
-            <p id="signup-terms-error" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p id="signup-terms-error" className="mt-2 rounded-lg bg-linear-to-r from-primary-container/60 to-primary-container/20 px-3 py-2 text-sm text-on-surface">
               {errors.terms}
             </p>
           )}
@@ -203,7 +214,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
           </button>
         </form>
 
-        <div className="my-6 flex items-center gap-3">
+        <div className="my-4 flex items-center gap-3">
           <span className="h-px flex-1 bg-outline-variant/50" />
           <span className="text-xs text-secondary">
             OR CONTINUE WITH
@@ -222,7 +233,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
           </SocialButton>
         </div>
 
-        <p className="mt-6 text-center text-sm text-secondary ">
+        <p className="mt-4 text-center text-sm text-secondary">
           Already have an account? {' '}
           <a href="/sign-in" className="font-bold text-[#10131A] no-underline hover:underline">
             Sign in

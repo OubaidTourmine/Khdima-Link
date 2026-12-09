@@ -17,11 +17,8 @@ export function Header() {
               Home
             </NavLink>
 
-            <NavLink href="/candidate/jobs">
+            <NavLink href="#!">
               Find job
-            </NavLink>
-            <NavLink href="/candidate/dashboard">
-              dashboard
             </NavLink>
           </nav>
         </div>
@@ -31,12 +28,9 @@ export function Header() {
           <NavLink href="/sign-in">
             Sign in
           </NavLink>
-          <a
-            href="#post-job"
-            className="hidden items-center justify-center rounded-lg border border-outline-variant/50 px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-colors hover:bg-surface-container sm:inline-flex"
-          >
-            Companies / Post Job
-          </a>
+          <NavLink href="/sign-up">
+            Sign up
+          </NavLink>
         </div>
 
       </div>

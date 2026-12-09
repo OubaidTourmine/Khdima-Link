@@ -51,7 +51,7 @@ services:
       SERVICE_NAME: hiring
       PORT: 3000
       JOBS_SERVICE_URL: "${JOBS_SERVICE_URL:?Set JOBS_SERVICE_URL in .env}"
-      DATABASE_URL: "postgresql://${HIRING_DB_USER}:${HIRING_DB_PASSWORD:?Set HIRING_DB_PASSWORD}@khdimalinkdb:5432/${HIRING_DB}"
+      DATABASE_URL: "postgresql://${HIRING_DB_USER:-khdima_hiring}:${HIRING_DB_PASSWORD:?Set HIRING_DB_PASSWORD}@khdimalinkdb:5432/${HIRING_DB:-khdima_hiring_db}"
     command: sh -c "npx prisma migrate deploy && exec npm run dev"
     depends_on:
       khdimalinkdb:
@@ -65,9 +65,15 @@ services:
 
   identity:
     build: ./micro-services/identity
+    env_file: ./micro-services/identity/.env
     environment:
       SERVICE_NAME: identity
       PORT: 3000
+      DATABASE_URL: "postgresql://${IDENTITY_DB_USER:-khdima_identity}:${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}@khdimalinkdb:5432/${IDENTITY_DB:-khdima_identity_db}"
+    command: sh -c "npm run db:deploy && exec node --import tsx src/server.ts"
+    depends_on:
+      khdimalinkdb:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
@@ -120,6 +126,10 @@ services:
       COMPANY_DB_USER: ${COMPANY_DB_USER:-khdima_jobs}
       COMPANY_DB_PASSWORD: ${COMPANY_DB_PASSWORD:?Set COMPANY_DB_PASSWORD}
       COMPANY_DB: ${COMPANY_DB:-khdimalink_company_jobs}
+
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-khdima_identity}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}
+      IDENTITY_DB: ${IDENTITY_DB:-khdima_identity_db}
 
       HIRING_DB_USER: ${HIRING_DB_USER:-khdima_hiring}
       HIRING_DB_PASSWORD: ${HIRING_DB_PASSWORD:?Set HIRING_DB_PASSWORD}

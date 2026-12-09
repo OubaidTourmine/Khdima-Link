@@ -1,0 +1,19 @@
+import { z } from "zod";
+
+const schema = z.object({
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    DATABASE_URL: z.string().min(1),
+    JWT_PRIVATE_KEY_B64: z.string().min(1),
+    JWT_PUBLIC_KEY_B64: z.string().min(1),
+    ACCESS_TOKEN_TTL: z.string().regex(/^\d+(s|m|h|d)$/).default("15m"),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    TOTP_ENCRYPTION_KEY_B64: z.string().optional().refine((value) => {
+        if (!value) return true;
+        const key = Buffer.from(value, "base64");
+        return key.length === 32 && key.toString("base64") === value;
+    }, "TOTP_ENCRYPTION_KEY_B64 must be base64 for exactly 32 bytes"),
+});
+
+export const env = schema.parse(process.env);

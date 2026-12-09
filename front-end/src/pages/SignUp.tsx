@@ -5,7 +5,10 @@ export function SignUp() {
   return (
     <main className="flex min-h-screen flex-col bg-surface p-4 font-body-md text-on-surface lg:flex-row">
       <AuthVisual
-        description="Create your account and take the next step in your professional journey."
+        description="One platform for professionals seeking their next role and companies building great teams."
+        title="Connecting Talent & Opportunity"
+        imageSrc="/signup-recruiting.jpg"
+        compact
       />
       <SignUpForm role="CANDIDATE" />
     </main>

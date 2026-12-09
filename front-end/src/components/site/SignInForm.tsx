@@ -6,8 +6,7 @@ import { AuthFooter } from './AuthFooter';
 import { useContext, useState } from 'react';
 import type { FormEvent } from 'react';
 // Send sign-in requests using the auth service.
-// import { login } from '../../services/auth';
-import { mockLogin } from '../../services/mockAuth';
+import { login } from '../../services/auth';
 // [ADD ...]
 import { AuthContext } from '../../context/AuthContext';
 import type { AuthSession } from '../../types/auth';
@@ -71,17 +70,15 @@ export function SignInForm() {
             return;
         }
 
-        // Backend connection disabled for now.
         // Start loading after client-side validation passes.
         setIsSubmitting(true);
 
         try {
             // Send the email and password and wait for the backend response.
-            const response = await mockLogin(
+            const response = await login(
                 emailInput.value.trim(),
                 passWordInput.value,
             );
-            console.log(response);
 
             // The backend rejected the login credentials.
             if (response.status === 401) {
