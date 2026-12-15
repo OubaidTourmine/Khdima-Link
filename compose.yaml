@@ -19,6 +19,18 @@ services:
     environment:
       SERVICE_NAME: communication
       PORT: 3000
+      JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64:?Copy Identity public key to .env}"
+      DATABASE_URL: "postgresql://${COMMUNICATION_DB_USER:-communication}:${COMMUNICATION_DB_PASSWORD:?Set COMMUNICATION_DB_PASSWORD}@khdimalinkdb:5432/${COMMUNICATION_DB:-khdimalink_communication}"
+      HIRING_SERVICE_URL: http://hiring:3000
+      HIRING_INTERNAL_TOKEN: "${HIRING_INTERNAL_TOKEN:?Set HIRING_INTERNAL_TOKEN}"
+      IDENTITY_SERVICE_URL: http://identity:3000
+      IDENTITY_DISPLAY_NAMES_TOKEN: "${IDENTITY_DISPLAY_NAMES_TOKEN:?Set IDENTITY_DISPLAY_NAMES_TOKEN}"
+      JOBS_SERVICE_URL: "${JOBS_SERVICE_URL:?Set JOBS_SERVICE_URL in .env}"
+      COMPANY_JOBS_INTERNAL_TOKEN: "${COMPANY_JOBS_INTERNAL_TOKEN:?Set COMPANY_JOBS_INTERNAL_TOKEN}"
+    command: sh -c "npx prisma migrate deploy && exec node dist/server.js"
+    depends_on:
+      khdimalinkdb:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
@@ -27,10 +39,12 @@ services:
 
   company-jobs:
     build: ./micro-services/company-jobs
-    env_file:
-      - ./.env
     environment:
       SERVICE_NAME: company-jobs
+      JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64}"
+      COMPANY_JOBS_INTERNAL_TOKEN: "${COMPANY_JOBS_INTERNAL_TOKEN}"
+      IDENTITY_SERVICE_URL: "${IDENTITY_SERVICE_URL:-http://identity:3000}"
+      IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       PORT: 3000
       DATABASE_URL: "postgresql://${COMPANY_DB_USER}:${COMPANY_DB_PASSWORD:?Set COMPANY_DB_PASSWORD}@khdimalinkdb:5432/${COMPANY_DB}"
     command: sh -c "npx prisma migrate deploy && npm run seed && exec npm run dev"
@@ -49,6 +63,9 @@ services:
     build: ./micro-services/hiring
     environment:
       SERVICE_NAME: hiring
+      JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64}"
+      HIRING_INTERNAL_TOKEN: "${HIRING_INTERNAL_TOKEN}"
+      COMPANY_JOBS_INTERNAL_TOKEN: "${COMPANY_JOBS_INTERNAL_TOKEN}"
       PORT: 3000
       JOBS_SERVICE_URL: "${JOBS_SERVICE_URL:?Set JOBS_SERVICE_URL in .env}"
       DATABASE_URL: "postgresql://${HIRING_DB_USER:-khdima_hiring}:${HIRING_DB_PASSWORD:?Set HIRING_DB_PASSWORD}@khdimalinkdb:5432/${HIRING_DB:-khdima_hiring_db}"
@@ -68,6 +85,7 @@ services:
     env_file: ./micro-services/identity/.env
     environment:
       SERVICE_NAME: identity
+      IDENTITY_DISPLAY_NAMES_TOKEN: "${IDENTITY_DISPLAY_NAMES_TOKEN}"
       PORT: 3000
       DATABASE_URL: "postgresql://${IDENTITY_DB_USER:-khdima_identity}:${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}@khdimalinkdb:5432/${IDENTITY_DB:-khdima_identity_db}"
     command: sh -c "npm run db:deploy && exec node --import tsx src/server.ts"
