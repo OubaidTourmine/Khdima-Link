@@ -15,39 +15,97 @@ datasource db {
 }
 
 enum ApplicationStatus {
-  UNDER_REVIEW
-  SHORTLISTED
-  INTERVIEW
-  ACCEPTED
-  REJECTED
+    SUBMITTED
+    UNDER_REVIEW
+    SHORTLISTED
+    INTERVIEW
+    ACCEPTED
+    REJECTED
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+}
+
+enum InterviewFormat {
+  VIDEO
+  IN_PERSON
+}
+
+model Interview {
+  id              Int             @id @default(autoincrement())
+  applicationId   Int             @unique
+  status          InterviewStatus @default(SCHEDULED)
+  startsAt        DateTime
+  durationMinutes Int
+  timezone        String
+  format          InterviewFormat
+  meetingUrl      String?
+  location        String?
+  scheduledBy     String
+  completedAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  application     Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([status, startsAt])
 }
 
 model Application {
     id              Int               @id @default(autoincrement())
-    candidateId     Int
+    candidateId     Int?
+    candidateUserId String?           @db.Uuid
+    recruiterId     Int?
+    recruiterUserId String?           @db.Uuid
     jobId           Int
     cvId            Int
-    applicationNote String?           @db.VarChar(600)
+    applicationNote String?           @db.VarChar(2000)
     status          ApplicationStatus @default(UNDER_REVIEW)
+    jobTitle        String?
+    companyName     String?
+    employmentType  String?
+    location        String?
     createdAt       DateTime          @default(now())
     updatedAt       DateTime          @updatedAt
 
     cv CV @relation(fields: [cvId], references: [id], onDelete: Restrict)
 
+    candidateName      String?
+    candidateAvatarUrl String?
+    decidedAt          DateTime?
+    decidedBy          String?
+    interview          Interview?
+    statusHistory ApplicationStatusHistory[]
+
     @@unique([candidateId, jobId])
+    @@unique([candidateUserId, jobId])
     @@index([jobId])
 }
 
+model ApplicationStatusHistory {
+    id            Int               @id @default(autoincrement())
+    applicationId Int
+    fromStatus    ApplicationStatus?
+    toStatus      ApplicationStatus
+    changedBy     String?
+    note          String?
+    createdAt     DateTime          @default(now())
+    application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+    @@index([applicationId, createdAt])
+}
 
 model CV {
-  id          Int      @id @default(autoincrement())
-  candidateId Int
-  filename    String
-  storageKey  String   @unique
-  sizeBytes   Int
-  isDefault   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              Int      @id @default(autoincrement())
+  candidateId     Int?
+  candidateUserId String?  @db.Uuid
+  filename        String
+  storageKey      String   @unique
+  sizeBytes       Int
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([candidateId])
   applications Application[]

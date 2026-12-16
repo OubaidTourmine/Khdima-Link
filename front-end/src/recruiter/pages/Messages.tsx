@@ -1,7 +1,8 @@
 import { Sidebar } from '../../components/site/Sidebar';
+import { RecruiterPageHeading } from '../components/ui/RecruiterPageHeading';
 import { Topbar } from '../../components/site/Topbar';
 import { recruiterNavigationItems } from '../data/navigations';
-import { RecruiterMessagesPanel } from '../components/sites/MessagesPanel';
+import { MessagesPanel } from '../../components/site/MessagesPanel';
 
 export function RecruiterMessages() {
     return (
@@ -19,14 +20,8 @@ export function RecruiterMessages() {
                 />
 
                 <main className="min-w-0 flex-1 p-4 sm:p-8">
-                    <h1 className="text-3xl font-extrabold tracking-tight">
-                        Messages
-                    </h1>
-
-                    <p className="mt-1 text-sm text-secondary">
-                        Chat with candidates about their applications.
-                    </p>
-                    <RecruiterMessagesPanel />
+                    <RecruiterPageHeading title="Messages" description="Chat with candidates about their applications." />
+                    <MessagesPanel />
                 </main>
             </div>
         </div>

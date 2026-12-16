@@ -1,5 +1,4 @@
 import { Logo } from '../ui/Logo';
-import { Icon } from '../ui/Icon';
 import { SidebarLink } from '../ui/SidebarLink';
 // import { candidateNavigationItems } from '../../candidate/data/navigations';
 
@@ -39,16 +38,6 @@ export function Sidebar({
                         />
                     ))}
                 </nav>
-            </div>
-
-            <div className="border-t border-outline-variant/30 pt-4">
-                <button
-                    type="button"
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-secondary transition-colors hover:bg-surface hover:text-on-surface"
-                >
-                    <Icon name="settings" className="text-[20px]" />
-                    <span>Settings</span>
-                </button>
             </div>
         </aside>
     );

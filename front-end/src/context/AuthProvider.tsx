@@ -2,20 +2,41 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AuthSession } from '../types/auth';
 import { AuthContext } from './AuthContext';
-import { refreshSession } from '../services/auth';
+import { refreshSession } from '../services/session';
 
 type AuthProviderProps = {
     children: ReactNode;
 };
 
 export function AuthProvider({ children }: AuthProviderProps) {
-    const [session, setSession] = useState<AuthSession | null>(null);
+    const [session, setSessionState] = useState<AuthSession | null>(null);
+    const sessionVersionRef = useRef(0);
 
     const [isRestoring, setIsRestoring] = useState(true);
     const [restoreError, setRestoreError] = useState('');
 
-    const refreshRequestRef =
-        useRef<Promise<AuthSession | null> | null>(null);
+    const refreshRequestRef = useRef<Promise<AuthSession | null> | null>(null);
+
+    function setSession(nextSession: AuthSession | null) {
+        sessionVersionRef.current += 1;
+        setSessionState(nextSession);
+    }
+
+    function getSessionVersion() {
+        return sessionVersionRef.current;
+    }
+
+    function updateSessionFromRefresh(
+        refreshedSession: AuthSession,
+        expectedVersion: number,
+    ): boolean {
+        if (sessionVersionRef.current !== expectedVersion) {
+            return false;
+        }
+
+        setSessionState(refreshedSession);
+        return true;
+    }
 
     useEffect(() => {
         let active = true;
@@ -57,7 +78,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     return (
-        <AuthContext.Provider value={{ session, setSession }}>
+        <AuthContext.Provider
+            value={{
+                session,
+                setSession,
+                getSessionVersion,
+                updateSessionFromRefresh,
+            }}
+        >
             {restoreError && !session && (
                 <p
                     role="alert"

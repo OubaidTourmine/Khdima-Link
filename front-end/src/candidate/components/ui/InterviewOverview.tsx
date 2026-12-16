@@ -7,33 +7,54 @@ type InterviewOverviewProps = {
     interview: Interview;
 };
 
-
-export function InterviewOverview({
-    interview,
-}: InterviewOverviewProps) {
-    const startDate = new Date(interview.startsAt);
-    const endDate = new Date(interview.endsAt);
-
-    const dateLabel = startDate.toLocaleDateString('en-US', {
+function formatLocalDate(localDate: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(localDate);
+    if (!match) return localDate;
+    const utcNoon = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+    return utcNoon.toLocaleDateString('en-US', {
+        timeZone: 'UTC',
         weekday: 'long',
         month: 'long',
         day: 'numeric',
         year: 'numeric',
     });
+}
 
-    const startTime = startDate.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-    });
+function formatLocalClock(hhmm: string): string {
+    const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
+    if (!match) return hhmm;
+    const hours24 = Number(match[1]);
+    const minutes = match[2];
+    const period = hours24 >= 12 ? 'PM' : 'AM';
+    const hours12 = hours24 % 12 || 12;
+    return `${hours12}:${minutes} ${period}`;
+}
 
-    const endTime = endDate.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-    });
+export function InterviewOverview({ interview }: InterviewOverviewProps) {
+    const startDate = new Date(interview.startsAt);
+    const endDate = new Date(interview.endsAt);
 
-    const durationMinutes = Math.round(
-        (endDate.getTime() - startDate.getTime()) / 60000,
-    );
+    const dateLabel = interview.local
+        ? formatLocalDate(interview.local.date)
+        : startDate.toLocaleDateString('en-US', {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+        });
+
+    const timeLabel = interview.local && interview.timezone
+        ? `${formatLocalClock(interview.local.startTime)} – ${formatLocalClock(interview.local.endTime)} (${interview.timezone})`
+        : `${startDate.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+        })} – ${endDate.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+        })} (local time)`;
+
+    const durationMinutes = interview.durationMinutes
+        ?? Math.round((endDate.getTime() - startDate.getTime()) / 60000);
 
     const isVideo = interview.format === 'video';
     const isUpcoming = interview.status === 'upcoming';
@@ -72,14 +93,14 @@ export function InterviewOverview({
                 <InterviewInfoItem
                     icon="schedule"
                     label="Time"
-                    value={`${startTime} – ${endTime} (local time)`}
+                    value={timeLabel}
                     description={`Duration: ${durationMinutes} minutes`}
                 />
 
                 <InterviewInfoItem
                     icon={isVideo ? 'laptop_mac' : 'apartment'}
                     label="Interview Type"
-                    value={isVideo ? 'Technical Video Call' : 'In-Person Interview'}
+                    value={interview.typeLabel ?? (isVideo ? 'Technical Video Call' : 'In-Person Interview')}
                     description={
                         isVideo
                             ? 'Video session with the hiring team'
@@ -98,6 +119,7 @@ export function InterviewOverview({
                     }
                 />
             </div>
+
             <InterviewLocation interview={interview} />
         </section>
     );

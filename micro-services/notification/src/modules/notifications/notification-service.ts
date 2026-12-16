@@ -1,0 +1,98 @@
+import type { Notification } from "../../generated/prisma/client.js";
+import type { BuiltNotification } from "../../events/contracts.js";
+import { AppError } from "../../utils/app-error.js";
+import { isUuid } from "../../utils/uuid.js";
+import {
+    countUserUnreadNotifications,
+    createNotification,
+    findOwned,
+    findUserNotificationCursor,
+    listUserNotifications,
+    markAllAsRead as markAllNotificationsAsRead,
+    markOneAsRead,
+    type NotificationListItem,
+} from "./notification-repository.js";
+
+export async function createFromEntries(
+    entries: BuiltNotification[],
+): Promise<{ created: Notification[]; duplicates: number }> {
+    const created: Notification[] = [];
+    let duplicates = 0;
+
+    for (const entry of entries) {
+        try {
+            created.push(await createNotification(entry));
+        } catch (error) {
+            if (isUniqueConstraintError(error)) {
+                duplicates += 1;
+                continue;
+            }
+            throw error;
+        }
+    }
+
+    return { created, duplicates };
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+    return typeof error === "object"
+        && error !== null
+        && "code" in error
+        && error.code === "P2002";
+}
+
+export async function listForUser(
+    userId: string,
+    options: { limit: number; cursor?: string; unread: boolean },
+): Promise<{ items: NotificationListItem[]; nextCursor: string | null }> {
+    if (options.cursor !== undefined) {
+        if (!isUuid(options.cursor)) {
+            throw new AppError("Invalid cursor", 400);
+        }
+
+        const cursorExists = await findUserNotificationCursor(userId, options.cursor, options.unread);
+        if (!cursorExists) {
+            throw new AppError("Invalid cursor", 400);
+        }
+    }
+
+    const rows = await listUserNotifications(userId, {
+        take: options.limit + 1,
+        ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
+        unread: options.unread,
+    });
+    const hasNextPage = rows.length > options.limit;
+    const items = hasNextPage ? rows.slice(0, options.limit) : rows;
+    const nextCursor = hasNextPage ? items[items.length - 1]?.id ?? null : null;
+
+    return { items, nextCursor };
+}
+
+export async function unreadCount(userId: string): Promise<number> {
+    return countUserUnreadNotifications(userId);
+}
+
+export async function markAsRead(userId: string, id: string): Promise<NotificationListItem> {
+    if (!isUuid(id)) {
+        throw new AppError("Notification not found", 404);
+    }
+
+    const updated = await markOneAsRead(userId, id);
+    if (updated === 1) {
+        const notification = await findOwned(userId, id);
+        if (!notification) {
+            throw new AppError("Notification not found", 404);
+        }
+        return notification;
+    }
+
+    const existing = await findOwned(userId, id);
+    if (!existing) {
+        throw new AppError("Notification not found", 404);
+    }
+    return existing;
+}
+
+export async function markAllAsRead(userId: string): Promise<{ updated: number }> {
+    return { updated: await markAllNotificationsAsRead(userId) };
+}

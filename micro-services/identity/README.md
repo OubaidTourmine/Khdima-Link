@@ -154,14 +154,11 @@ The user record stores the encrypted TOTP secret, pending enrollment secret, ena
 
 The initial SQL migration is `prisma/migrations/20261008000000_init/migration.sql`; `migration_lock.toml` declares PostgreSQL as the provider. `src/db/prisma.ts` creates the shared Prisma client used by auth services.
 
-Start the PostgreSQL container from the repository root (or run `npm run db:start` from this directory), then apply pending migrations:
+For local development, start a PostgreSQL database and set `DATABASE_URL` in this directory’s `.env`. Apply pending migrations before starting the API:
 
 ```bash
-npm run db:start
 npm run db:deploy
 ```
-
-The compose setup starts PostgreSQL, which stores its data in the `identity-db-data` volume and publishes port 5432 for local development. The default local URL in `.env` uses `user:pass` and `identity_db`; change those values consistently if you customize the compose environment. `db:deploy` applies schema migrations to the running database.
 
 ## Configuration
 
@@ -183,8 +180,26 @@ Optional values and defaults:
 | `REFRESH_TOKEN_TTL_DAYS` | `7` | Refresh-token database expiry and cookie lifetime |
 | `GOOGLE_CLIENT_ID` | unset | Google OAuth 2.0 client ID used to validate ID tokens; required to enable Google sign-in |
 | `TOTP_ENCRYPTION_KEY_B64` | unset | Base64 encoding of a private 32-byte AES-256-GCM key; required to enable TOTP MFA |
+| `IDENTITY_DISPLAY_NAMES_TOKEN` | unset | Service bearer token shared with Communication for participant names |
+| `IDENTITY_RECRUITER_LOOKUP_TOKEN` | unset | Service bearer token shared with Company & Jobs for recruiter eligibility |
 
-The root `compose.yaml` also starts PostgreSQL before the identity container and supplies the in-network database URL. It reads identity secrets from `micro-services/identity/.env`.
+### Docker Compose
+
+From the repository root, supply `IDENTITY_DATABASE_URL`, `JWT_PRIVATE_KEY_B64`, and `JWT_PUBLIC_KEY_B64` through the shell or an untracked Compose environment file. `IDENTITY_DATABASE_URL` must point to a PostgreSQL database reachable from the container. Use the database's network hostname instead of `localhost`. Compose uses externally provisioned databases. The JWT private key is passed only to Identity.
+
+For chat, also supply `COMMUNICATION_DATABASE_URL`, `HIRING_DATABASE_URL`, and `COMPANY_JOBS_DATABASE_URL` for the respective services, plus `IDENTITY_DISPLAY_NAMES_TOKEN`, `HIRING_INTERNAL_TOKEN`, and `COMPANY_JOBS_INTERNAL_TOKEN`. Set `IDENTITY_RECRUITER_LOOKUP_TOKEN` to enable recruiter eligibility checks from Company & Jobs. Compose injects each shared token into the services that use it and connects Communication to the Identity API at `http://identity:3000`. Set `IDENTITY_NODE_ENV=production` when deploying with HTTPS to enable secure refresh cookies.
+
+Apply the Identity migrations and start the container after making the database reachable:
+
+```sh
+docker compose build identity
+docker compose run --rm --no-deps identity npm run db:deploy
+docker compose up -d --wait identity
+```
+
+Compose probes `GET /health` inside the container. Registration, login, and `GET /auth/me` exercise the database and JWT configuration. With the frontend proxy running, the Identity health endpoint is also available at `/micro-services/identity/health`.
+
+### Local environment
 
 For local development, `npm run dev` loads `.env`. `npm start` also loads `.env` if it exists, while allowing production environments to supply variables directly. Do not commit `.env` or share the private JWT key. Generate a key pair with:
 
@@ -209,10 +224,9 @@ The available package scripts are:
 - `npm run dev`: run the service with `tsx` watch mode and `.env` loading.
 - `npm run build`: generate the Prisma client, then compile TypeScript from `src` into `dist`.
 - `npm start`: run the compiled `dist/server.js`.
-- `npm run db:start`: start the configured database containers using the root compose file.
 - `npm run db:deploy`: apply Prisma migrations to the configured database.
 
-The `Dockerfile` uses Node 22, installs dependencies, copies the Prisma schema and TypeScript sources, builds the service, removes development-only packages, and starts the compiled server. The service defaults to port 3001; the root Compose setup overrides this to port 3000 to match the other services and its health check.
+The `Dockerfile` uses Node 22, installs locked dependencies, builds the Prisma client and TypeScript sources, and starts `dist/server.js`. The image includes Prisma migrations and the CLI for `npm run db:deploy`. Local development defaults to port 3001, and Compose uses port 3000.
 
 ## File map
 

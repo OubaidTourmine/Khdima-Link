@@ -5,7 +5,7 @@
 **Last updated:** November 23, 2026  
 **Development base URLs:**
 - Company & Jobs service: `http://localhost:<company-jobs-port>` (use the actual configured port)
-- Hiring service: `http://localhost:3000`
+- Hiring service: `http://localhost:3002`
 
 > **Status legend:** **Implemented** = endpoint code developed in our project; **Pending** = planned contract, not yet implemented; **Optional** = only needed if the frontend feature is enabled. These statuses are based on our development work, not a live deployed API verification. Response payloads for the Company & Jobs service are **illustrative** until checked against its actual controller/DTO.
 
@@ -18,7 +18,7 @@
 | Job details page: load one job | `GET` | `/api/company-jobs/jobs/:id` | Company & Jobs | **Implemented** |
 | Apply Now form: list candidate CVs | `GET` | `/api/cvs` | Hiring | **Implemented** |
 | Apply Now form: upload a new CV | `POST` | `/api/cvs` | Hiring | **Implemented** |
-| Apply Now form: submit application | `POST` | `/api/applications` | Hiring | **Pending — next core API** |
+| Apply Now form: submit application | `POST` | `/api/applications` | Hiring | **Implemented** |
 | Job details: save/bookmark job | `POST` | `/api/saved-jobs/:jobId` | To be assigned | **Optional / Pending** |
 | Job details: remove bookmark | `DELETE` | `/api/saved-jobs/:jobId` | To be assigned | **Optional / Pending** |
 | Jobs page: list bookmarks | `GET` | `/api/saved-jobs` | To be assigned | **Optional / Pending** |
@@ -76,6 +76,7 @@ GET /api/company-jobs/jobs/12
 
 ```http
 GET /api/cvs
+Authorization: Bearer <candidate-access-token>
 ```
 
 **Implemented response** (`200 OK`; example values):
@@ -99,7 +100,7 @@ GET /api/cvs
 
 If no CVs exist, return `200 OK` with `[]`.
 
-**Security:** The backend gets the candidate ID from authentication (currently the development-only `mockAuth` sets ID `10`); the frontend must **not** send a `candidateId` to select whose CVs to fetch.
+**Security:** Hiring resolves the candidate UUID from the verified Identity access token and filters saved CVs by that UUID.
 
 **UI note:** `isDefault` currently exists as a database field, but your upload endpoint sets it to `false`. Displaying a reliable "Default" badge needs additional default-CV behavior; don't pretend it is already implemented.
 
@@ -110,7 +111,8 @@ If no CVs exist, return `200 OK` with `[]`.
 **Content type:** `multipart/form-data`, form field **`file`** (not `cv`, not JSON).
 
 ```bash
-curl -i -X POST http://localhost:3000/api/cvs \
+curl -i -X POST http://localhost:3002/api/cvs \
+  -H "Authorization: Bearer $CANDIDATE_ACCESS_TOKEN" \
   -F "file=@/path/to/cv.pdf"
 ```
 
@@ -134,14 +136,15 @@ curl -i -X POST http://localhost:3000/api/cvs \
 - `400` if missing/not a PDF, `413` if too large.
 - The UI mockup currently mentions **PDF/DOCX up to 10 MB**. This **does not match the backend**. Update the UI to **PDF, max 5 MB**, or explicitly enhance the backend to support DOCX/10 MB later.
 
-## 6. Submit an application — `POST /api/applications` (**PENDING**)
+## 6. Submit an application — `POST /api/applications`
 
-**Used by:** The yellow **Submit Application** button. This is the remaining **required backend endpoint** for the basic Candidate Jobs flow.
+**Used by:** The yellow **Submit Application** button.
 
-**Proposed JSON request:**
+**JSON request:**
 
 ```http
 POST /api/applications
+Authorization: Bearer <candidate-access-token>
 Content-Type: application/json
 ```
 
@@ -157,16 +160,16 @@ Content-Type: application/json
 |---|---|---|---|
 | `jobId` | positive integer | Yes | Job from the details page |
 | `cvId` | positive integer | Yes | Selected saved CV returned by `/api/cvs` |
-| `applicationNote` | string | No | Candidate message; propose max **600 characters** to match your UI |
+| `applicationNote` | string | No | Candidate message, up to **2,000 characters** |
 
-**Proposed success response** (`201 Created`):
+**Success response** (`201 Created`):
 
 ```json
 {
   "id": 87,
   "jobId": 12,
-  "cvId": 4,
-  "status": "UNDER_REVIEW"
+  "status": "UNDER_REVIEW",
+  "createdAt": "2026-12-14T14:00:00.000Z"
 }
 ```
 
@@ -177,7 +180,7 @@ Content-Type: application/json
 4. Candidate has not already submitted an application for the same job (enforce this with a database uniqueness constraint as well as application logic).
 5. Store the application's selected CV safely as part of the application lifecycle, so future CV changes/deletion do not invalidate the submitted application.
 
-**Proposed error cases:** `400` invalid input, `401` unauthenticated (once real JWT exists), `403` CV not owned by candidate, `404` job or CV not found, `409` already applied / applications closed (choose exact semantics consistently), `500` internal error; downstream Jobs-service failures need a defined handling strategy.
+**Errors:** `400` for invalid input, `401` for missing or invalid authentication, `403` for a valid token with the wrong role, `404` for an unavailable job or a missing or foreign CV, and `409` for an existing application to that job. Jobs-service failures return a gateway or service error.
 
 **Important:** No application record is created merely by opening the Apply Now form or choosing a CV. Only submitting this endpoint creates the application.
 

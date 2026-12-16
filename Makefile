@@ -37,3 +37,7 @@ backup:
 
 restore-test:
 	@bash docker/backups/restore-postgres-test.sh "$(BACKUP)"
+
+.PHONY: migrate-notification
+migrate-notification:
+	@bash docker/postgres/migrate-notification.sh

@@ -2,10 +2,12 @@
  "name": "company-jobs",
  "type": "module",
  "scripts": {
+  "test": "node --import tsx --test test/*.test.ts",
+  "test:identity-memberships": "node --import tsx --test test/integration/memberships.test.ts",
   "dev": "tsx watch src/server.ts",
   "build": "prisma generate && tsc",
   "start": "node dist/server.js",
-  "seed": "tsx prisma/seed.ts"
+  "bootstrap:company-owner": "tsx scripts/bootstrap-company-owner.ts"
  },
  "devDependencies": {
   "@types/express": "^5.0.6",
@@ -17,6 +19,7 @@
  "dependencies": {
   "@prisma/client": "^6.19.3",
   "dotenv": "^16.6.1",
-  "express": "^5.3.0"
+  "express": "^5.3.0",
+  "jose": "6.2.12"
  }
 }

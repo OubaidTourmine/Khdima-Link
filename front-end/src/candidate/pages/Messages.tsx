@@ -1,6 +1,6 @@
 import { Sidebar } from '../../components/site/Sidebar';
 import { Topbar } from '../../components/site/Topbar';
-import { MessagesPanel } from '../components/site/MessagesPanel';
+import { MessagesPanel } from '../../components/site/MessagesPanel';
 import { candidateNavigationItems } from '../data/navigations';
 
 export function Messages() {

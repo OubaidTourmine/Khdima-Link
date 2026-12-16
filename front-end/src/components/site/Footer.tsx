@@ -4,15 +4,12 @@ import { FooterLinkList } from '../ui/FooterLinkList';
 import { Logo } from '../ui/Logo';
 import { SocialLink } from '../ui/SocialLink';
 
-// Show or hide the Stay Updated section
-const isStayUpdatedVisible = false;
-
-export function Footer() {
+export function Footer({ hiringHref }: { hiringHref: string }) {
   return (
     <footer className="w-full bg-inverse-surface text-inverse-on-surface pt-space-xl pb-space-lg">
 
       {/* Main footer container */}
-      <div className="max-w-[1440px] 2xl:max-w-[1600px] mx-auto px-gutter">
+      <div className="w-full px-4 sm:px-6">
 
         {/* Footer columns */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl pb-space-xl border-b border-outline/20">
@@ -22,7 +19,7 @@ export function Footer() {
 
             <Logo light />
 
-            <p className="font-body-md text-body-md text-on-secondary-container max-w-sm">
+            <p className="max-w-sm text-body-md text-inverse-on-surface/75">
               Connecting ambitions with extraordinary opportunities through intelligent talent matching.
             </p>
 
@@ -32,8 +29,8 @@ export function Footer() {
           <FooterLinkList
             title="Quick Links"
             links={[
-              'Find Job',
-              'Post a Job',
+              { label: 'Find Job', href: '/candidate/jobs' },
+              { label: 'Post a Job', href: hiringHref },
               'Browse Companies',
               'Salary Guide'
             ]}
@@ -43,16 +40,15 @@ export function Footer() {
           <FooterLinkList
             title="Legal & Support"
             links={[
-              'Privacy Policy',
-              'Terms of Service',
-              'Help & FAQ',
-              'Contact Us'
+              { label: 'Privacy Policy', href: '/privacy-policy' },
+              { label: 'Terms of Service', href: '/terms' },
+              { label: 'Help & FAQ', href: '/help-faq' },
+              { label: 'Contact Us', href: '/contact-us' }
             ]}
           />
 
           {/* Stay Updated section */}
-          {isStayUpdatedVisible && (
-            <div className="flex flex-col gap-space-md">
+          <div className="flex flex-col gap-space-md">
 
               <h4 className="font-label-lg text-label-lg text-surface-container-lowest font-bold">
                 Stay Updated
@@ -69,38 +65,37 @@ export function Footer() {
                 <SocialLink label="Palette" icon="palette" />
 
               </div>
-            </div>
-          )}
+          </div>
 
         </div>
 
         {/* Footer bottom */}
-        <div className="pt-space-lg flex flex-col sm:flex-row items-center justify-between text-on-secondary-container font-body-sm text-body-sm">
+        <div className="pt-space-lg flex flex-col sm:flex-row items-center justify-between text-inverse-on-surface/75 font-body-sm text-body-sm">
 
           {/* Copyright */}
           <span>
-            © 2026 MatchTalent Inc. All rights reserved.
+            © 2026 KhdimaLink Inc. All rights reserved.
           </span>
 
           {/* Bottom links */}
           <div className="flex gap-space-md mt-space-sm sm:mt-0">
 
             <a
-              href="#!"
+              href="/privacy-policy"
               className="hover:text-surface-container-lowest transition-colors"
             >
               Privacy
             </a>
 
             <a
-              href="#!"
+              href="/terms"
               className="hover:text-surface-container-lowest transition-colors"
             >
               Terms
             </a>
 
             <a
-              href="#!"
+              href="/privacy-policy#sec-10"
               className="hover:text-surface-container-lowest transition-colors"
             >
               Cookies

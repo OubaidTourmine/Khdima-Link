@@ -1,58 +1,92 @@
-import { useState } from 'react';
-import type { InterviewStatus } from '../../types/interview';
-import { initialInterviews } from '../../data/interviews';
+import { useEffect, useState } from 'react';
+import { navigate } from '../../../utils/navigation';
+import type { Interview, InterviewStatus } from '../../types/interview';
+import { useAuthenticatedApi } from '../../../hooks/useAuthenticatedApi';
 import { InterviewTabs } from '../../../components/ui/InterviewTabs';
 import { InterviewEmptyState } from '../../../components/ui/InterviewEmptyState';
 import { InterviewCard } from '../../../components/ui/InterviewCard';
+import {
+    HIRING_BASE_URL,
+    listCandidateInterviews,
+} from '../../services/candidateInterviewsService';
 
 export function InterviewsPanel() {
+    const { request } = useAuthenticatedApi(HIRING_BASE_URL);
     const [activeTab, setActiveTab] = useState<InterviewStatus>('upcoming');
+    const [counts, setCounts] = useState({ upcoming: 0, completed: 0 });
+    const [interviews, setInterviews] = useState<Interview[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [reloadTick, setReloadTick] = useState(0);
 
-    const upcomingCount = initialInterviews.filter(
-        (interview) => interview.status === 'upcoming',
-    ).length;
+    useEffect(() => {
+        const controller = new AbortController();
+        setIsLoading(true);
+        setError(null);
 
-    const completedCount = initialInterviews.filter(
-        (interview) => interview.status === 'completed',
-    ).length;
+        listCandidateInterviews(request, activeTab, controller.signal)
+            .then((result) => {
+                if (controller.signal.aborted) return;
+                setCounts(result.counts);
+                setInterviews(result.items);
+                setIsLoading(false);
+            })
+            .catch((err: unknown) => {
+                if (controller.signal.aborted) return;
+                setError(err instanceof Error ? err.message : 'Could not load your interviews.');
+                setIsLoading(false);
+            });
 
-    const filteredInterviews = initialInterviews.filter(
-        (interview) => interview.status === activeTab,
-    );
+        return () => controller.abort();
+    }, [request, activeTab, reloadTick]);
 
-    // navigation function
     function handleViewDetails(id: string) {
-        window.location.assign(
-            `/candidate/interviews/${encodeURIComponent(id)}`,
-        );
+        navigate(`/candidate/interviews/${encodeURIComponent(id)}`);
     }
 
     return (
         <div className="flex flex-col gap-6">
             <InterviewTabs
                 activeTab={activeTab}
-                upcomingCount={upcomingCount}
-                completedCount={completedCount}
+                upcomingCount={counts.upcoming}
+                completedCount={counts.completed}
                 onTabChange={setActiveTab}
             />
 
-            <div className="flex flex-col gap-4">
-                {filteredInterviews.map((interview) => (
-                    <InterviewCard
-                        key={interview.id}
-                        interview={{
-                            ...interview,
-                            displayName: interview.companyName,
-                            initials: interview.companyInitial,
-                        }}
-                        onViewDetails={handleViewDetails}
-                    />
-                ))}
+            {isLoading ? (
+                <p role="status" className="rounded-2xl bg-white p-6 text-secondary shadow-sm">
+                    Loading interviews…
+                </p>
+            ) : error ? (
+                <div role="alert" className="rounded-2xl bg-white p-6 text-error shadow-sm">
+                    <p>{error}</p>
+                    <button
+                        type="button"
+                        onClick={() => setReloadTick((value) => value + 1)}
+                        className="mt-3 text-sm font-semibold underline"
+                    >
+                        Retry
+                    </button>
+                </div>
+            ) : (
+                <div className="flex flex-col gap-4">
+                    {interviews.map((interview) => (
+                        <InterviewCard
+                            key={interview.id}
+                            interview={{
+                                ...interview,
+                                displayName: interview.companyName,
+                                initials: interview.companyInitial,
+                            }}
+                            onViewDetails={handleViewDetails}
+                        />
+                    ))}
 
-                {filteredInterviews.length === 0 && (
-                    <InterviewEmptyState status={activeTab} />
-                )}
-            </div>
+                    {interviews.length === 0 && (
+                        <InterviewEmptyState status={activeTab} />
+                    )}
+                </div>
+            )}
         </div>
     );
 }

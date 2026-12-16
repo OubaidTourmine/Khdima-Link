@@ -1,35 +1,191 @@
+import { useEffect, useState } from 'react';
+import { handleInternalLink } from './utils/navigation';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
 import { SignIn } from './pages/SignIn';
+import { PrivacyPolicy } from './pages/legal-support/privacyPolicy';
+import { TermsOfService } from './pages/legal-support/TermsofService';
+import { HelpFAQ } from './pages/legal-support/HelpFAQ';
+import { ContactUs } from './pages/legal-support/ContactUs';
 import { Messages } from './candidate/pages/Messages';
 import { RecruiterMessages } from './recruiter/pages/Messages';
 import { Interviews } from './candidate/pages/Interviews';
 import { InterviewDetails } from './candidate/pages/InterviewDetails';
 import { RecruiterInterviews } from './recruiter/pages/Interviews';
+import { RecruiterInterviewDetailsPage } from './recruiter/pages/InterviewDetails';
+import { ProtectedRoute } from './components/site/ProtectedRoute';
+
+import { CandidateApplications } from './candidate/pages/CandidateApplications';
+import { CandidateApplicationDetails } from './candidate/pages/CandidateApplicationDetails';
+import { CandidateJobs } from './candidate/pages/CandidateJobs';
+import { CandidateJobDetails } from './candidate/pages/CandidateJobDetails';
+import CandidateJobApply from './candidate/pages/CandidateJobApply';
+import { RecruiterJobs } from './recruiter/pages/RecruiterJobs';
+import { RecruiterJobApplicants } from './recruiter/pages/RecruiterJobApplicants';
+import { RecruiterApplications } from './recruiter/pages/RecruiterApplications';
+import { RecruiterApplicationDetails } from './recruiter/pages/RecruiterApplicationDetails';
 
 function App() {
-  const pathName = window.location.pathname;
+  const [route, setRoute] = useState(window.location.pathname + window.location.search);
+  const pathName = route.split('?')[0];
+
+  useEffect(() => {
+    function updatePath() {
+      setRoute(window.location.pathname + window.location.search);
+    }
+
+    window.addEventListener('popstate', updatePath);
+    document.addEventListener('click', handleInternalLink);
+    // A restored session may redirect before this parent effect subscribes.
+    updatePath();
+    return () => {
+      window.removeEventListener('popstate', updatePath);
+      document.removeEventListener('click', handleInternalLink);
+    };
+  }, []);
   if (pathName === '/sign-in')
     return <SignIn />
   if (pathName === '/sign-up')
     return <SignUp />
-  if (pathName === '/candidate/messages')
-    return <Messages />
-  if (pathName === '/candidate/interviews')
-    return <Interviews />
+  if (pathName === '/privacy-policy') return <PrivacyPolicy />;
+  if (pathName === '/terms') return <TermsOfService />;
+  if (pathName === '/help-faq') return <HelpFAQ />;
+  if (pathName === '/contact-us') return <ContactUs />;
+
+  if (pathName === '/candidate/messages') {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <Messages />
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/candidate/interviews') {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <Interviews />
+      </ProtectedRoute>
+    );
+  }
+
   if (pathName.startsWith('/candidate/interviews/')) {
     const interviewId = pathName.slice(
       '/candidate/interviews/'.length,
     );
-    return <InterviewDetails interviewId={interviewId} />;
+
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <InterviewDetails interviewId={interviewId} />
+      </ProtectedRoute>
+    );
   }
   if (pathName === '/recruiter/messages') {
-    return <RecruiterMessages />;
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterMessages />
+      </ProtectedRoute>
+    );
   }
 
   if (pathName === '/recruiter/interviews') {
-    return <RecruiterInterviews />;
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterInterviews />
+      </ProtectedRoute>
+    );
   }
+
+  if (pathName.startsWith('/recruiter/interviews/')) {
+    const interviewId = pathName.slice('/recruiter/interviews/'.length);
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterInterviewDetailsPage key={route} interviewId={interviewId} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/candidate/applications') {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <CandidateApplications />
+      </ProtectedRoute>
+    );
+  }
+
+  const candidateApplication = pathName.match(/^\/candidate\/applications\/([^/]+)$/);
+  if (candidateApplication) {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <CandidateApplicationDetails applicationId={candidateApplication[1]} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/candidate/jobs') {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE" signInPath="/sign-in?next=/candidate/jobs">
+        <CandidateJobs />
+      </ProtectedRoute>
+    );
+  }
+
+  const candidateJob = pathName.match(/^\/candidate\/jobs\/(\d+)(\/apply)?$/);
+  if (candidateJob) {
+    const jobId = Number(candidateJob[1]);
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        {candidateJob[2] ? (
+          <CandidateJobApply key={jobId} jobId={jobId} />
+        ) : (
+          <CandidateJobDetails jobId={jobId} />
+        )}
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/recruiter/jobs') {
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterJobs />
+      </ProtectedRoute>
+    );
+  }
+
+  const recruiterJobApplicants = pathName.match(/^\/recruiter\/jobs\/(\d+)\/applications$/);
+  if (recruiterJobApplicants) {
+    const jobId = Number(recruiterJobApplicants[1]);
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterJobApplicants key={jobId} jobId={jobId} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/recruiter/applications') {
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterApplications />
+      </ProtectedRoute>
+    );
+  }
+
+  const recruiterApplicationDetails = pathName.match(
+    /^\/recruiter\/jobs\/(\d+)\/applications\/(\d+)$/,
+  );
+  if (recruiterApplicationDetails) {
+    const [, jobId, applicationId] = recruiterApplicationDetails;
+
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterApplicationDetails
+          key={`${jobId}/${applicationId}`}
+          jobId={Number(jobId)}
+          applicationId={Number(applicationId)}
+        />
+      </ProtectedRoute>
+    );
+  }
+
   return <Home />;
 }
 

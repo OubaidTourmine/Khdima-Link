@@ -1,18 +1,7 @@
 
-import type { FormEvent } from 'react';
-
 export function EmailSubscribeForm() {
-
-  // This function runs when the user clicks Subscribe
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-  }
-
   return (
-    <form
-      className="flex gap-space-xs"
-      onSubmit={handleSubmit}
-    >
+    <fieldset disabled title="Newsletter coming soon" className="flex min-w-0 gap-1">
 
       {/* Email label */}
       <label
@@ -27,7 +16,7 @@ export function EmailSubscribeForm() {
         id="footer-email"
         type="email"
         placeholder="Your email address"
-        className="w-full px-space-md py-2.5 rounded-lg bg-inverse-surface border border-outline/30 font-body-sm text-body-sm text-surface-container-lowest placeholder:text-on-secondary-container focus:outline-none focus:border-primary-container"
+        className="min-w-0 flex-1 rounded-lg border border-white/20 px-3 py-2.5 text-body-sm placeholder:text-white/70"
       />
 
       {/* Subscribe button */}
@@ -38,6 +27,6 @@ export function EmailSubscribeForm() {
         Subscribe
       </button>
 
-    </form>
+    </fieldset>
   );
 }

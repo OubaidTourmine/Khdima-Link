@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Conversation {
+  id            Int       @id @default(autoincrement())
+  applicationId Int       @unique
+  candidateId   Int?
+  recruiterId   Int?
+  candidateUserId String? @db.Uuid
+  recruiterUserId String? @db.Uuid
+  candidateLastReadMessageId Int?
+  recruiterLastReadMessageId Int?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  messages      Message[]
+
+  @@index([candidateId])
+  @@index([recruiterId])
+  @@index([candidateUserId])
+  @@index([recruiterUserId])
+}
+
+model Message {
+  id             Int          @id @default(autoincrement())
+  conversationId Int
+  senderId       Int?
+  senderUserId   String?      @db.Uuid
+  text           String       @db.VarChar(2000)
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt, id])
+}

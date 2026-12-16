@@ -1,10 +1,11 @@
 import type { Request , Response } from "express";
-import { saveCv , geCvs} from "./cv-service.js";
+import type { CandidateAuthLocals } from "../../middleware/candidate-auth.js";
+import { saveCv, getCvs } from "./cv-service.js";
 
 
-export async function uploadCv(req : Request , res : Response )
+export async function uploadCv(req : Request , res : Response<unknown, CandidateAuthLocals> )
 {
-    const candidateId = res.locals.candidateId
+    const candidateUserId = res.locals.candidateAuth.userId
     if (!req.file){
         res.status(400).json({"error":"Missing file"})
         return;
@@ -15,7 +16,7 @@ export async function uploadCv(req : Request , res : Response )
         res.status(400).json({"error":"Only PDF files are allowed"})
         return;
     }
-    const cv = await saveCv(candidateId, req.file);
+    const cv = await saveCv(candidateUserId, req.file);
 
     res.status(201).json({
         id: cv.id,
@@ -26,9 +27,9 @@ export async function uploadCv(req : Request , res : Response )
     });
 }
 
-export async function retriveCvs(req : Request , res : Response)
+export async function listCvs(req : Request , res : Response<unknown, CandidateAuthLocals>)
 {
-    const candidateId = res.locals.candidateId
-    const cvs = await geCvs(candidateId)
+    const candidateUserId = res.locals.candidateAuth.userId
+    const cvs = await getCvs(candidateUserId)
     res.status(200).json(cvs)
 }

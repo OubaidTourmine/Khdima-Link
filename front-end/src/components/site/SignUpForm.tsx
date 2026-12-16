@@ -2,13 +2,16 @@ import { Icon } from '../ui/Icon';
 import { FormField } from '../ui/FormField';
 import { SocialButton } from '../ui/SocialButton';
 import { AuthFooter } from './AuthFooter';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { FormEvent } from 'react';
 import { validateSignUp } from '../../utils/validateSignUp';
 import type { SignUpErrors } from '../../utils/validateSignUp';
-import { register } from '../../services/auth';
-import type { RegisterData } from '../../types/auth';
 import { SignUpRoleSelector } from '../ui/SignUpRoleSelector';
+
+import type { AuthSession, RegisterData } from '../../types/auth';
+import { register, googleLogin } from '../../services/auth';
+import { AuthContext } from '../../context/AuthContext';
+import { GoogleAuthButton } from '../ui/GoogleAuthButton';
 
 type SignUpFormProps = {
   role: 'CANDIDATE' | 'RECRUITER';
@@ -22,6 +25,13 @@ export function SignUpForm({ role }: SignUpFormProps) {
   const [serverError, setServerError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // about auth google
+  const auth = useContext(AuthContext);
+  if (auth === undefined) {
+    throw new Error('SignUpForm must be inside AuthProvider.');
+  }
+  const { setSession } = auth;
 
   // Validate the form before sending a registration request to the API.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -74,6 +84,35 @@ export function SignUpForm({ role }: SignUpFormProps) {
       }
 
       setSuccessMessage('Account created successfully. Please sign in.');
+    } catch {
+      setServerError('Something went wrong. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  // about auth google
+  async function handleGoogleSignUp(idToken: string) {
+    if (isSubmitting) return;
+    setServerError('');
+    setSuccessMessage('');
+    setIsSubmitting(true);
+
+    try {
+      const response = await googleLogin(idToken, selectedRole);
+
+      if (response.status === 409) {
+        setServerError('This email already has an account. Please sign in instead.');
+        return;
+      }
+
+      if (!response.ok) {
+        setServerError('Could not sign up with Google. Please try again.');
+        return;
+      }
+
+      const data: AuthSession = await response.json();
+      setSession(data);
     } catch {
       setServerError('Something went wrong. Please try again.');
     } finally {
@@ -223,10 +262,15 @@ export function SignUpForm({ role }: SignUpFormProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <SocialButton>
+          {/* <SocialButton>
             <img src="/google.png" alt="" className="h-4 w-4 shrink-0" />
             Google
-          </SocialButton>
+          </SocialButton> */}
+          <GoogleAuthButton
+            onCredential={handleGoogleSignUp}
+            text="signup_with"
+            disabled={isSubmitting}
+          />
           <SocialButton>
             <img src="/42.png" alt="" className="h-4 w-4 shrink-0" />
             Network

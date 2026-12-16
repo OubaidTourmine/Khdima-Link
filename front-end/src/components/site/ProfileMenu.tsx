@@ -5,9 +5,10 @@ import { Icon } from '../ui/Icon';
 
 type ProfileMenuProps = {
     profileHref?: string;
+    showInitials?: boolean;
 };
 
-export function ProfileMenu({ profileHref }: ProfileMenuProps) {
+export function ProfileMenu({ profileHref, showInitials = false }: ProfileMenuProps) {
     const auth = useContext(AuthContext);
     const [isOpen, setIsOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -49,6 +50,13 @@ export function ProfileMenu({ profileHref }: ProfileMenuProps) {
 
     if (!auth) throw new Error('ProfileMenu must be inside AuthProvider.');
     const { setSession } = auth;
+    const user = auth.session?.user;
+    const initials = showInitials && user
+        ? ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '') || user.email?.[0])?.toUpperCase()
+        : '';
+    const avatarStyle = !initials
+        ? 'bg-surface-container text-secondary hover:bg-surface-container-high'
+        : user?.role === 'RECRUITER' ? 'bg-on-surface text-white' : 'bg-primary-container text-on-surface';
 
     async function handleLogout() {
         if (logoutPendingRef.current) return;
@@ -80,9 +88,9 @@ export function ProfileMenu({ profileHref }: ProfileMenuProps) {
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? panelId : undefined}
                 onClick={() => setIsOpen((open) => !open)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant/40 bg-surface-container text-secondary shadow-sm transition-colors hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2"
+                className={`flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant/40 text-sm font-bold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2 ${avatarStyle}`}
             >
-                <span aria-hidden="true"><Icon name="person" className="text-[20px]" /></span>
+                <span aria-hidden="true">{initials || <Icon name="person" className="text-[20px]" />}</span>
             </button>
 
             {isOpen && (

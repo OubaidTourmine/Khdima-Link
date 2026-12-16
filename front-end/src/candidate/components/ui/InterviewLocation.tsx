@@ -6,11 +6,18 @@ type InterviewLocationProps = {
     interview: Interview;
 };
 
-export function InterviewLocation({
-    interview,
-}: InterviewLocationProps) {
+function isHttpUrl(value: string): boolean {
+    try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+export function InterviewLocation({ interview }: InterviewLocationProps) {
     const isVideo = interview.format === 'video';
-    const locationUrl = interview.locationUrl?.trim();
+    const locationValue = interview.locationUrl?.trim();
 
     const [copyStatus, setCopyStatus] = useState<
         'idle' | 'copying' | 'copied' | 'error'
@@ -37,31 +44,32 @@ export function InterviewLocation({
         );
     }
 
-    if (!locationUrl) {
+    if (!locationValue) {
         return (
             <p className="rounded-xl bg-surface-container-low p-4 text-sm text-secondary">
                 {isVideo
                     ? 'The meeting link is not available yet.'
-                    : 'The location link is not available yet.'}
+                    : 'The office location is not available yet.'}
             </p>
         );
     }
 
-    // about copiying URL
     async function handleCopy() {
-        if (!locationUrl || copyStatus === 'copying') {
+        if (!locationValue || copyStatus === 'copying') {
             return;
         }
 
         setCopyStatus('copying');
 
         try {
-            await navigator.clipboard.writeText(locationUrl);
+            await navigator.clipboard.writeText(locationValue);
             setCopyStatus('copied');
         } catch {
             setCopyStatus('error');
         }
     }
+
+    const canOpenUrl = isVideo && isHttpUrl(locationValue);
 
     return (
         <div className="flex flex-col gap-4 rounded-xl bg-surface-container-high p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -73,38 +81,54 @@ export function InterviewLocation({
 
                 <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase text-secondary">
-                        {isVideo ? 'Meeting URL' : 'Location URL'}
+                        {isVideo ? 'Meeting URL' : 'Office Location'}
                     </p>
 
-                    <p className="mt-1 select-all break-all font-mono text-sm text-on-surface">
-                        {locationUrl}
-                    </p>
+                    {canOpenUrl ? (
+                        <a
+                            href={locationValue}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 block break-all text-sm text-primary hover:underline"
+                        >
+                            {locationValue}
+                        </a>
+                    ) : (
+                        <p className="mt-1 select-all break-words text-sm text-on-surface">
+                            {locationValue}
+                        </p>
+                    )}
                 </div>
             </div>
 
             <div className="flex flex-col gap-2 sm:max-w-xs">
                 <button
                     type="button"
-                    onClick={handleCopy}
+                    onClick={() => void handleCopy()}
                     disabled={copyStatus === 'copying'}
                     className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Icon name="content_copy" className="text-[18px]" />
 
                     <span>
-                        {copyStatus === 'copying' ? 'Copying...' : 'Copy link'}
+                        {copyStatus === 'copying'
+                            ? 'Copying...'
+                            : isVideo
+                                ? 'Copy link'
+                                : 'Copy address'}
                     </span>
                 </button>
 
                 <p
                     role="status"
-                    className={`text-xs ${copyStatus === 'error' ? 'text-error' : 'text-secondary'
-                        }`}
+                    className={`text-xs ${
+                        copyStatus === 'error' ? 'text-error' : 'text-secondary'
+                    }`}
                 >
-                    {copyStatus === 'copied' && 'Link copied.'}
+                    {copyStatus === 'copied' && (isVideo ? 'Link copied.' : 'Address copied.')}
 
                     {copyStatus === 'error' &&
-                        'Could not copy. Please select and copy the link manually.'}
+                        'Could not copy. Please select and copy manually.'}
                 </p>
             </div>
         </div>

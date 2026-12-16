@@ -4,18 +4,22 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:identity-shortlist": "node --import tsx --test test/integration/identity-shortlist.test.ts",
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test:interviews": "vitest run tests/"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@prisma/client": "^6.19.3",
+    "amqplib": "^2.4.3",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "jose": "6.2.12",
     "multer": "^2.5.0"
   },
   "devDependencies": {
@@ -24,7 +28,8 @@
     "@types/node": "^26.6.6",
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^3.2.7"
   },
   "type": "module"
 }

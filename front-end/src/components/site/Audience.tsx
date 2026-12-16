@@ -1,43 +1,38 @@
-import { AudienceCard } from '../ui/AudienceCard';
+import { journeys } from '../../data/home';
+import { AudienceCard, JourneyCard } from '../ui/AudienceCard';
 
-// Images for the cards
-const candidateIllustration = '/candidate-illustration.png';
-const employerIllustration = '/employer-illustration.png';
+export function Audience({ hiringHref, guest }: { hiringHref: string; guest: boolean }) {
+  const cards = journeys.map((journey) => {
+    const recruiter = journey.action.href === '/recruiter/jobs';
+    return {
+      journey,
+      recruiter,
+      href: recruiter ? hiringHref : journey.action.href,
+    };
+  });
 
-export function Audience() {
   return (
-    <section className="w-full bg-surface px-4 py-6 sm:px-8 md:px-12 lg:px-16">
-
-      {/* Main container */}
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 2xl:max-w-[1600px] md:grid-cols-2">
-
-        {/* Card for candidates */}
-        <AudienceCard
-          audience="Candidates"
-          title="For Candidates"
-          description="Build your professional profile, showcase your skills, and get matched directly with top tech opportunities."
-          actionLabel="Find Job"
-          href="#find-jobs"
-          imageSrc={candidateIllustration}
-          imageAlt="Candidate working illustration"
-        />
-
-        {/* Card for employers */}
-        <AudienceCard
-          audience="Employers"
-          title="For Employers"
-          description="Find vetted talent from around the world across engineering, design, product, and executive leadership."
-          actionLabel="Post jobs"
-          href="#post-job"
-          imageSrc={employerIllustration}
-          imageAlt="Employer hiring illustration"
-          tone="light"
-        />
-
-      </div>
-    </section>
+    <>
+      <section aria-label="Explore KhdimaLink" className="grid gap-6 md:grid-cols-2">
+        {cards.map((card) => (
+          <AudienceCard key={card.journey.audience} {...card} guest={guest} />
+        ))}
+      </section>
+      <section aria-labelledby="how-it-works">
+        <div className="mb-10 text-center">
+          <p className="inline-flex items-center gap-2 text-xs font-bold tracking-wider text-secondary uppercase">
+            <span className="size-2.5 rounded-full bg-primary-container" />
+            How KhdimaLink works
+          </p>
+          <h2 id="how-it-works" className="my-2 text-3xl font-bold tracking-tight lg:text-headline-lg">
+            One Platform, Two Journeys
+          </h2>
+          <p className="text-lg text-secondary">Everything you need to find opportunities or hire the right talent.</p>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          {cards.map((card) => <JourneyCard key={card.journey.audience} {...card} />)}
+        </div>
+      </section>
+    </>
   );
 }
-
-
-

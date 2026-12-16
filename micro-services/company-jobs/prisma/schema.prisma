@@ -23,11 +23,31 @@ enum JobStatus {
   PUBLISHED
   CLOSED
 }
+enum CompanyRole {
+  OWNER
+  RECRUITER
+}
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
 model Company {
   id   Int    @id @default(autoincrement())
   name String
 
   jobs Job[]
+  members CompanyMember[]
+}
+
+model CompanyMember {
+  companyId      Int
+  identityUserId String      @unique @db.Uuid
+  role           CompanyRole
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, identityUserId])
 }
 
 model Job {
@@ -37,9 +57,14 @@ model Job {
   location    String
   workMode    WorkMode
   status JobStatus @default(PUBLISHED)
+  jobType JobType @default(FULL_TIME)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
   skills       String[] @default([])
   requirements String[] @default([])
   responsibilities String[] @default([])
   companyId Int
   company   Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, status])
 }

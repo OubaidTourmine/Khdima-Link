@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "../config/api";
-import type { AuthSession, RegisterData } from '../types/auth';
+import type { RegisterData } from '../types/auth';
+import { apiFetch } from './apiClient';
 
 export async function login(email: string, password: string) {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -36,22 +37,21 @@ export async function logout() {
     });
 }
 
-export async function refreshSession(): Promise<AuthSession | null> {
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+export async function getCurrentUser(accessToken: string) {
+    return apiFetch('/auth/me', accessToken);
+}
+
+export async function googleLogin(
+    idToken: string,
+    role?: 'CANDIDATE' | 'RECRUITER',
+) {
+    return fetch(`${API_BASE_URL}/auth/google`, {
         method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
         credentials: 'include',
         signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify(role ? { idToken, role } : { idToken }),
     });
-
-    if (response.status === 401) {
-        return null;
-    }
-
-    if (!response.ok) {
-        throw new Error('Could not restore your session.');
-    }
-
-    const session: AuthSession = await response.json();
-
-    return session;
 }
