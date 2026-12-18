@@ -2,7 +2,7 @@
 
 SERVICE ?=
 
-.PHONY: up build pull health stop down restart ps services backup restore-test
+.PHONY: up build pull health stop down remove-containers remove-images restart ps services backup restore-test
 
 up:
 	@docker compose up --build -d $(SERVICE)
@@ -22,6 +22,12 @@ stop:
 down:
 	@docker compose down
 
+remove-containers:
+	@docker compose rm --stop --force $(SERVICE)
+
+remove-images:
+	@docker compose down --rmi all $(SERVICE)
+
 restart:
 	@docker compose restart $(SERVICE)
 
@@ -34,10 +40,3 @@ services:
 backup:
 	@docker compose exec -T postgres-backup sh /scripts/backup-postgres.sh
 	@docker compose exec -T redis-backup sh /scripts/backup-redis.sh
-
-restore-test:
-	@bash docker/backups/restore-postgres-test.sh "$(BACKUP)"
-
-.PHONY: migrate-notification
-migrate-notification:
-	@bash docker/postgres/migrate-notification.sh
