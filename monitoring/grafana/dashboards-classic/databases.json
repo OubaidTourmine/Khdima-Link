@@ -77,7 +77,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max(postgresql_numbackends{job=\"telegraf\",db=\"hireflow\",server=\"postgres\"})",
+          "expr": "max(postgresql_numbackends{job=\"telegraf\",db=\"hireflow\"})",
           "legendFormat": "__auto",
           "range": true,
           "refId": "A"
