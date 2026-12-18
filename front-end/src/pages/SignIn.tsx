@@ -1,18 +1,4 @@
-// import { AuthVisual } from '../components/site/AuthVisual';
-// import { SignInForm } from '../components/site/SignInForm';
-
-// export function SignIn() {
-//   return (
-//     <main className="flex min-h-screen flex-col bg-surface p-4 font-body-md text-on-surface lg:flex-row">
-//       <AuthVisual
-//         description="Sign in to access curated executive roles, manage applications, and connect directly with hiring teams."
-//       />
-//       <SignInForm />
-//     </main>
-//   );
-// }
-
-import { useContext } from 'react';
+import { useContext, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { AuthVisual } from '../components/site/AuthVisual';
 import { SignInForm } from '../components/site/SignInForm';
@@ -20,16 +6,39 @@ import { SignInForm } from '../components/site/SignInForm';
 export function SignIn() {
   const auth = useContext(AuthContext);
 
-  if (auth === undefined) {
-    throw new Error('SignIn must be inside AuthProvider.');
-  }
+  const session = auth?.session;
 
-  const { session } = auth;
+
+  
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+
+    if (session.user.role === 'CANDIDATE') {
+      const next = new URLSearchParams(window.location.search).get('next');
+      const destination = next === '/candidate/jobs' ? next : '/candidate/interviews';
+      window.history.replaceState(null, '', destination);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
+
+    if (session.user.role === 'RECRUITER') {
+      window.history.replaceState(null, '', '/recruiter/interviews');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [session]);
+
+  if (auth === undefined) throw new Error('SignIn must be inside AuthProvider.');
 
   return (
-    <main className="flex min-h-screen flex-col bg-surface p-4 font-body-md text-on-surface lg:flex-row">
+    <main className="flex min-h-screen flex-col bg-surface p-3 font-body-md text-on-surface sm:p-4 lg:flex-row">
       <AuthVisual
-        description="Sign in to access curated executive roles, manage applications, and connect directly with hiring teams."
+        badge="For Candidates & Recruiters"
+        title="One Platform. Every Opportunity."
+        description="Find your next role or connect with the talent your company needs."
+        imageSrc="/signup-recruiting.jpg"
+        desktopOnly
       />
 
       {session ? (
@@ -41,7 +50,7 @@ export function SignIn() {
           <p className="text-secondary">{session.user.email}</p>
 
           <p role="status" className="text-sm text-secondary">
-            Mock session is active.
+            You are signed in.
           </p>
         </section>
       ) : (

@@ -1,0 +1,25 @@
+import { Router } from "express";
+import { validate } from "../../middleware/validate";
+import { requireAuth, requireRole } from "../../middleware/requireAuth";
+import { registerSchema, loginSchema, googleLoginSchema, googleLinkSchema, adminUserUpdateSchema, mfaCodeSchema, mfaChallengeSchema, mfaEnrollmentSchema } from "./auth.schemas";
+import * as controller from "./auth.controller";
+
+const router = Router();
+
+router.post("/register", validate(registerSchema), controller.register);
+router.post("/login", validate(loginSchema), controller.login);
+router.post("/google", validate(googleLoginSchema), controller.googleLogin);
+router.post("/google/link", requireAuth, validate(googleLinkSchema), controller.linkGoogle);
+router.get("/mfa", requireAuth, controller.mfaStatus);
+router.post("/mfa/enroll", requireAuth, validate(mfaEnrollmentSchema), controller.mfaEnrollment);
+router.post("/mfa/enable", requireAuth, validate(mfaCodeSchema), controller.enableMfa);
+router.post("/mfa/challenge", validate(mfaChallengeSchema), controller.completeMfaLogin);
+router.post("/mfa/disable", requireAuth, validate(mfaCodeSchema), controller.disableMfa);
+router.post("/mfa/recovery-codes/regenerate", requireAuth, validate(mfaCodeSchema), controller.regenerateMfaCodes);
+router.post("/refresh", controller.refresh);
+router.post("/logout", controller.logout);
+router.get("/me", requireAuth, controller.me);
+router.get("/admin/users", requireAuth, requireRole("ADMIN"), controller.adminUsers);
+router.patch("/admin/users/:id", requireAuth, requireRole("ADMIN"), validate(adminUserUpdateSchema), controller.adminUpdateUser);
+
+export default router;

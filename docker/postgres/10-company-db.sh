@@ -50,10 +50,18 @@ WHERE NOT EXISTS (
 SQL
 }
 
+create_app_database "${NOTIFICATION_DB_USER:?}" "${NOTIFICATION_DB_PASSWORD:?}" "${NOTIFICATION_DB:?}"
+if [[ "${1:-}" == "--notification-only" ]]; then
+    exit 0
+fi
+
 create_app_database \
     "$COMPANY_DB_USER" \
     "$COMPANY_DB_PASSWORD" \
     "$COMPANY_DB"
+
+create_app_database "$HIRING_DB_USER" "$HIRING_DB_PASSWORD" "$HIRING_DB"
+create_app_database "$IDENTITY_DB_USER" "$IDENTITY_DB_PASSWORD" "$IDENTITY_DB"
 
 create_app_database \
     "$COMMUNICATION_DB_USER" \

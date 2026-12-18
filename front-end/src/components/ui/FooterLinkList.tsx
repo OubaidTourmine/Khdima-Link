@@ -1,7 +1,7 @@
 
 type FooterLinkListProps = {
   title: string;
-  links: string[];
+  links: (string | { label: string; href: string })[];
 };
 
 export function FooterLinkList({
@@ -21,13 +21,15 @@ export function FooterLinkList({
       <ul className="flex flex-col gap-space-xs">
 
         {links.map(function(link) {
+          const { label, href } = typeof link === 'string' ? { label: link, href: '#!' } : link;
+
           return (
-            <li key={link}>
+            <li key={label}>
               <a
-                href="#!"
-                className="font-body-md text-body-md text-on-secondary-container hover:text-surface-container-lowest transition-colors"
+                href={href}
+                className="font-body-md text-body-md text-inverse-on-surface/75 hover:text-surface-container-lowest transition-colors"
               >
-                {link}
+                {label}
               </a>
             </li>
           );

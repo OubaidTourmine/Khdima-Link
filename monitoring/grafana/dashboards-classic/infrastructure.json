@@ -107,7 +107,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(\n  docker_container_mem_usage{\n    job=\"telegraf\",\n    com_docker_compose_project=\"transandence-devops\"\n  }\n) / 1024 / 1024",
+          "expr": "sum(\n  docker_container_mem_usage{\n    job=\"telegraf\"\n  }\n) / 1024 / 1024",
           "legendFormat": "{{com_docker_compose_service}}",
           "range": true,
           "refId": "A"
@@ -175,7 +175,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "max by (com_docker_compose_service) (\n  docker_container_status_restart_count{\n    job=\"telegraf\",\n    com_docker_compose_project=\"transandence-devops\"\n  }\n)",
+          "expr": "max by (com_docker_compose_service) (\n  docker_container_status_restart_count{\n    job=\"telegraf\"\n  }\n)",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -443,7 +443,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(\n  docker_container_cpu_usage_percent{\n    job=\"telegraf\",\n    com_docker_compose_project=\"transandence-devops\"\n  }\n)",
+          "expr": "sum(\n  docker_container_cpu_usage_percent{\n    job=\"telegraf\"\n  }\n)",
           "legendFormat": "{{com_docker_compose_service}}",
           "range": true,
           "refId": "A"

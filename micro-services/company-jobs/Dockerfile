@@ -10,8 +10,9 @@ COPY tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
 COPY src ./src
 
-RUN DATABASE_URL=postgresql://localhost/build npm run build && cp src/generated/prisma/*.node dist/generated/prisma/
+RUN DATABASE_URL=postgresql://localhost/company_jobs npm run build
 
+ENV PORT=3000
 EXPOSE 3000
 
 CMD ["node", "dist/server.js"]

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
-import { uploadCv , retriveCvs } from "./cv-controller.js";
-import { mockAuth } from "../../middleware/mock-auth.js";
+import { uploadCv , listCvs } from "./cv-controller.js";
+import { requireCandidate } from "../../middleware/candidate-auth.js";
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -13,8 +13,8 @@ const upload = multer({
 const router  = Router()
 
 
-router.post("/" , mockAuth ,upload.single("file") , uploadCv)
-router.get("/" , mockAuth  , retriveCvs )
+router.post("/" , requireCandidate ,upload.single("file") , uploadCv)
+router.get("/" , requireCandidate  , listCvs )
 
 
 export default router

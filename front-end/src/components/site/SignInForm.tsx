@@ -1,16 +1,17 @@
 import { Icon } from '../ui/Icon';
+import { Logo } from '../ui/Logo';
 import { FormField } from '../ui/FormField';
 import { SocialButton } from '../ui/SocialButton';
 import { AuthFooter } from './AuthFooter';
-// import { useState } from 'react';
 import { useContext, useState } from 'react';
 import type { FormEvent } from 'react';
 // Send sign-in requests using the auth service.
-// import { login } from '../../services/auth';
-import { mockLogin } from '../../services/mockAuth';
-// [ADD ...]
 import { AuthContext } from '../../context/AuthContext';
 import type { AuthSession } from '../../types/auth';
+
+// import { login } from '../../services/auth';
+import { login, googleLogin } from '../../services/auth';
+import { GoogleAuthButton } from '../ui/GoogleAuthButton';
 
 // Client-side validation: each optional field holds an error message.
 type SignInErrors = {
@@ -24,9 +25,7 @@ export function SignInForm() {
     // Store backend or connection errors and track the request while it runs.
     const [serverError, setServerError] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [successMessage, setSuccessMessage] = useState('');
 
-    // [ADD ...]
     const auth = useContext(AuthContext);
 
     if (auth === undefined) {
@@ -36,7 +35,7 @@ export function SignInForm() {
     const { setSession } = auth;
 
     // Check email format and a non-empty password; the server checks login.
-    async function handeleSubmit(event: FormEvent<HTMLFormElement>) {
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         // Prevent another submit while a request is running.
         if (isSubmitting) {
@@ -44,7 +43,6 @@ export function SignInForm() {
         }
         // Clear the old error before the next attempt.
         setServerError('');
-        setSuccessMessage('');
 
         const form = event.currentTarget;
 
@@ -66,22 +64,19 @@ export function SignInForm() {
         // New state shows errors and clears old ones after a corrected submit.
         setErrors(nextErrors);
 
-        // ADD [...]
         if (Object.keys(nextErrors).length > 0) {
             return;
         }
 
-        // Backend connection disabled for now.
         // Start loading after client-side validation passes.
         setIsSubmitting(true);
 
         try {
             // Send the email and password and wait for the backend response.
-            const response = await mockLogin(
+            const response = await login(
                 emailInput.value.trim(),
                 passWordInput.value,
             );
-            console.log(response);
 
             // The backend rejected the login credentials.
             if (response.status === 401) {
@@ -100,14 +95,10 @@ export function SignInForm() {
                 setServerError('Sign in failed. Please try again later.');
                 return;
             }
-            // const data = await response.json();
-            // setSuccessMessage(`Welcome, ${data.user.firstName}!`);
 
-            // [ADD ...]
             const data: AuthSession = await response.json();
 
             setSession(data);
-            setSuccessMessage(`Welcome, ${data.user.firstName}!`);
 
         } catch {
             // The request failed, for example due to network or CORS.
@@ -118,28 +109,69 @@ export function SignInForm() {
         }
     }
 
-    return (
-        <section className="flex w-full flex-col items-center px-6 py-8 lg:w-1/2">
-            <div className="my-auto w-full max-w-md">
-                <div className="mb-6 flex h-10 w-10 items-center justify-center rounded-xl bg-[#10131A] text-[#ECE89D] shadow-sm">
-                    <Icon name="lock_open" className="text-[20px]" />
-                </div>
-                <h1 className="mb-2 text-3xl font-extrabold tracking-tight text-[#10131A] sm:text-4xl">
-                    Welcome back
-                </h1>
-                <p className="mb-8 text-sm text-secondary sm:text-base">
-                    Enter your credentials to access your KhdimaLink account.
-                </p>
 
-                <form className="space-y-5" onSubmit={handeleSubmit} noValidate>
-                    {successMessage && (
-                        <p
-                            role="status"
-                            className="rounded-lg bg-primary-container/30 p-3 text-sm text-on-surface"
-                        >
-                            {successMessage}
-                        </p>
-                    )}
+    // about google auth
+    async function handleGoogleSignIn(idToken: string) {
+        if (isSubmitting) return;
+        setServerError('');
+        setIsSubmitting(true);
+
+        try {
+            const response = await googleLogin(idToken);
+
+            if (response.status === 202) {
+                setServerError('Extra verification is required.');
+                return;
+            }
+
+            if (response.status === 400) {
+                setServerError('No account found for this Google email. Please create an account and choose your role.');
+                return;
+            }
+
+            if (response.status === 409) {
+                setServerError('An account with this email already exists. Sign in with your password.');
+                return;
+            }
+
+            if (!response.ok) {
+                setServerError('Google sign in failed. Please try again.');
+                return;
+            }
+
+            const data: AuthSession = await response.json();
+            setSession(data);
+        } catch {
+            setServerError('Could not connect. Please try again.');
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    return (
+        <section className="flex min-h-[calc(100svh-1.5rem)] w-full min-w-0 flex-col items-center justify-between px-3 py-6 sm:min-h-[calc(100svh-2rem)] sm:px-8 md:px-12 lg:w-1/2 lg:px-12 lg:py-12 xl:px-20">
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-outline-variant/30 pb-4 lg:hidden">
+                <a href="/" className="inline-flex items-center gap-1.5 text-sm text-secondary hover:text-on-surface">
+                    <Icon name="arrow_back" className="text-[18px]" />
+                    Back to Home
+                </a>
+                <Logo badgeTone="primary" />
+            </div>
+            <div className="my-auto w-full max-w-md py-6 lg:py-8">
+                <div className="mb-6">
+                    <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-container/30 px-3 py-1 text-xs font-bold uppercase tracking-wide text-on-primary-container">
+                        <Icon name="lock_open" className="text-[14px]" />
+                        Welcome to KhdimaLink
+                    </div>
+                    <h1 className="mb-2 text-2xl font-extrabold tracking-tight text-[#10131A] sm:text-3xl">
+                        Welcome back
+                    </h1>
+                    <p className="text-sm leading-relaxed text-secondary">
+                        Sign in to continue your KhdimaLink journey.
+                    </p>
+                </div>
+
+                <form className="space-y-4" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
                     {/* Show backend or connection errors to the user. */}
                     {serverError && (
                         <p
@@ -179,6 +211,7 @@ export function SignInForm() {
                         error={errors.password}
                     />
 
+                    {/* UI only: session duration is currently controlled by the backend. */}
                     <div className="flex items-center gap-2.5 pt-1">
                         <input
                             id="signin-remember"
@@ -189,22 +222,24 @@ export function SignInForm() {
                         />
                         <label
                             htmlFor="signin-remember"
-                            className="cursor-pointer text-sm text-secondary"
+                            className="cursor-pointer text-xs text-secondary"
                         >
-                            Remember me for 30 days
+                            Remember me
                         </label>
                     </div>
                     <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#10131A] px-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#292D3E] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#10131A] px-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#292D3E] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {isSubmitting ? 'Signing in...' : 'Sign In'}
-                        <Icon name="arrow_forward" className="text-[20px]" />
+                        <span aria-hidden="true">
+                            <Icon name={isSubmitting ? 'sync' : 'arrow_forward'} className={isSubmitting ? 'animate-spin text-[18px]' : 'text-[18px]'} />
+                        </span>
                     </button>
                 </form>
 
-                <div className="my-7 flex items-center gap-3">
+                <div className="my-6 flex items-center gap-3">
                     <span className="h-px flex-1 bg-outline-variant/50" />
                     <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
                         Or continue with
@@ -212,31 +247,26 @@ export function SignInForm() {
                     <span className="h-px flex-1 bg-outline-variant/50" />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <SocialButton>
-                        <img
-                            src="/google.png"
-                            alt=""
-                            className="h-4 w-4 shrink-0 object-contain"
-                        />
+                {/* Social sign-in remains UI-only until OAuth is connected. */}
+                <div className="grid grid-cols-2 gap-3">
+                    {/* <SocialButton>
+                        <img src="/google.png" alt="" className="h-4 w-4 shrink-0 object-contain" />
                         Google
-                    </SocialButton>
+                    </SocialButton> */}
+                    <GoogleAuthButton
+                        onCredential={handleGoogleSignIn}
+                        text="signin_with"
+                        disabled={isSubmitting}
+                    />
                     <SocialButton>
-                        <img
-                            src="/42.png"
-                            alt=""
-                            className="h-5 w-5 shrink-0 object-contain"
-                        />
+                        <img src="/42.png" alt="" className="h-5 w-5 shrink-0 object-contain" />
                         Network
                     </SocialButton>
                 </div>
 
-                <p className="mt-7 text-center text-sm text-secondary">
-                    Don't have an account? {' '}
-                    <a
-                        href="/sign-up"
-                        className="font-bold text-[#10131A] no-underline hover:underline"
-                    >
+                <p className="mt-6 text-center text-sm text-secondary">
+                    Don't have an account?{' '}
+                    <a href="/sign-up" className="font-bold text-[#10131A] hover:underline">
                         Create an account
                     </a>
                 </p>

@@ -1,56 +1,31 @@
-﻿import { Button } from '../ui/Button';
-import { Icon } from '../ui/Icon';
+import type { HomeSection } from '../../data/home';
+import { HomeButton } from '../ui/HomeButton';
 
-export function Hero() {
+export function HomeActions({ content, hero = false }: { content: HomeSection; hero?: boolean }) {
   return (
-    <section className="relative w-full bg-surface px-4 py-6 sm:px-8 sm:py-10 md:px-12 lg:px-16">
+    <div className="flex flex-wrap gap-3 sm:gap-4">
+      <HomeButton {...content.primary} large />
+      <HomeButton {...content.secondary} tone={hero ? 'outline' : 'dark'} large />
+    </div>
+  );
+}
 
-      {/* Main container */}
-      <div className="mx-auto max-w-[1440px] 2xl:max-w-[1600px]">
-
-        {/* Hero background image */}
-        <div
-          className="relative flex min-h-[540px] w-full items-center overflow-hidden rounded-3xl bg-[#171b2b] shadow-xl lg:min-h-[620px] 2xl:min-h-[680px]"
-          style={{
-            backgroundImage: "url('/hero.png')",
-            backgroundSize: 'cover',
-            backgroundPosition: 'right center'
-          }}
-        >
-
-          {/* Dark layer over the image */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#111422]/95 via-[#111422]/75 to-transparent"></div>
-
-          {/* Hero content */}
-          <div className="relative z-10 flex w-full max-w-2xl flex-col items-start gap-6 px-6 py-16 text-left sm:px-12 lg:px-16">
-
-            {/* Main title */}
-            <h1 className="select-none text-[42px] font-extrabold leading-[1.1] tracking-[-0.035em] text-white sm:text-[54px] lg:text-[64px] 2xl:text-[72px]">
-              Job That Match You, Not Other Way Around
-            </h1>
-
-            {/* Description */}
-            <p className="max-w-lg font-body-lg text-[17px] leading-relaxed text-white/80 sm:text-[19px] 2xl:max-w-xl 2xl:text-[21px]">
-              Job matches, alerts, and easy applications to get hired faster.
-            </p>
-
-            {/* Find Job button */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Button
-                href="#find-jobs"
-                className="gap-2 px-8 py-3.5 rounded-full font-label-lg text-[15px] font-bold text-[#171b2b] bg-[#ece89d] hover:bg-[#eae69b] shadow-[0_4px_20px_rgba(236,232,157,0.35)] hover:-translate-y-0.5 active:translate-y-0"
-              >
-                <span>Find Job</span>
-
-                <Icon
-                  name="arrow_forward"
-                  className="text-[19px] font-bold" 
-                />
-              </Button>
-            </div>
-
-          </div>
-        </div>
+export function Hero({ content, welcome }: { content: HomeSection; welcome: boolean }) {
+  return (
+    <section className="relative isolate flex min-h-[480px] items-center overflow-hidden rounded-2xl bg-[#10131a] text-white shadow-xl sm:min-h-[540px] lg:min-h-[600px]">
+      <img src="/home-hero.jpg" alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-[75%_center] md:object-center" />
+      <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#10131a]/95 via-[#10131a]/80 to-[#10131a]/50 md:from-[#10131a] md:from-30% md:via-[#10131a]/85 md:to-[#10131a]/15" />
+      <div className="flex w-full max-w-2xl flex-col items-start gap-6 px-6 py-14 sm:px-12 lg:px-16">
+        {welcome && (
+          <span className="rounded-full border border-primary-container/30 bg-primary-container/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-primary-container">
+            Welcome back
+          </span>
+        )}
+        <h1 className="text-[clamp(2rem,5vw,3.75rem)] leading-[1.1] font-extrabold tracking-[-0.035em] text-balance">
+          {content.title}
+        </h1>
+        <p className="max-w-lg text-[17px] leading-relaxed text-white/85 sm:text-[19px]">{content.description}</p>
+        <HomeActions content={content} hero />
       </div>
     </section>
   );

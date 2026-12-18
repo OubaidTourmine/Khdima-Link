@@ -3,12 +3,14 @@ type LogoProps = {
   brand?: string;
   light?: boolean;
   badgeTone?: 'dark' | 'primary';
+  compactOnMobile?: boolean;
 };
 
 export function Logo({
   brand = 'KhdimaLink',
   light = false,
-  badgeTone = 'primary'
+  badgeTone = 'primary',
+  compactOnMobile = false,
 }: LogoProps) {
 
   // Default colors
@@ -27,7 +29,7 @@ export function Logo({
 
   return (
     <a
-      href="#top"
+      href="/"
       aria-label={`${brand} home`}
       className="flex items-center gap-space-sm"
     >
@@ -37,7 +39,7 @@ export function Logo({
       </div>
 
       {/* Brand name */}
-      <div className="flex items-center">
+      <div className={compactOnMobile ? 'hidden items-center sm:flex' : 'flex items-center'}>
         <span className={`text-xl font-bold tracking-tight ${textColor}`}>
           {brand}
         </span>

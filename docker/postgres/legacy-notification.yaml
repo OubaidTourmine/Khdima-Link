@@ -1,0 +1,20 @@
+# Only used by make migrate-notification. Never create an empty source volume.
+services:
+  notification-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: notification
+      POSTGRES_USER: notification
+      POSTGRES_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}"
+    volumes:
+      - notification_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "notification", "-d", "notification"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  notification_data:
+    external: true
+    name: "${COMPOSE_PROJECT_NAME}_notification_data"

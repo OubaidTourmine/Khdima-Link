@@ -14,6 +14,11 @@ export function errorHandler(
     next: NextFunction
 ): void {
 
+    if (err instanceof SyntaxError && "type" in err && err.type === "entity.parse.failed") {
+        res.status(400).json({ error: "Invalid JSON body" });
+        return;
+    }
+
     if (
         err instanceof multer.MulterError &&
         err.code === "LIMIT_FILE_SIZE"

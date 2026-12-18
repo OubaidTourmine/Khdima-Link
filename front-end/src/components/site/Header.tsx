@@ -1,44 +1,42 @@
-﻿
+import type { AuthUser } from '../../types/auth';
 import { Logo } from '../ui/Logo';
 import { NavLink } from '../ui/NavLink';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+import { ProfileMenu } from './ProfileMenu';
 
-export function Header() {
+export function Header({ user }: { user?: AuthUser }) {
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-surface-container-lowest border-b border-outline-variant/30 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-
-      <div className="flex h-[74px] w-full items-center justify-between px-4 sm:px-6">
-
-        {/* Logo and navigation */}
-        <div className="flex items-center gap-space-xl">
-          <Logo />
-
-          <nav className="hidden md:flex items-center gap-space-lg">
-            <NavLink href="/" active>
-              Home
-            </NavLink>
-
-            <NavLink href="/candidate/jobs">
-              Find job
-            </NavLink>
-            <NavLink href="/candidate/dashboard">
-              dashboard
-            </NavLink>
+    <header className="sticky top-0 z-50 border-b border-outline-variant/30 bg-white shadow-sm">
+      <div className="flex h-18 w-full items-center justify-between gap-3 px-4 sm:h-20 sm:px-6">
+        <div className="flex items-center gap-10">
+          <Logo compactOnMobile />
+          <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
+            <NavLink href="/" active>Home</NavLink>
+            <NavLink href="/candidate/jobs">Find Jobs</NavLink>
           </nav>
         </div>
-
-        {/* Company button */}
-        <div className="flex items-center gap-space-md">
-          <NavLink href="/sign-in">
-            Sign in
-          </NavLink>
-          <a
-            href="#post-job"
-            className="hidden items-center justify-center rounded-lg border border-outline-variant/50 px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-colors hover:bg-surface-container sm:inline-flex"
-          >
-            Companies / Post Job
-          </a>
+        <div className="flex items-center gap-4 sm:gap-6">
+          {user ? (
+            <>
+              <button type="button" disabled title="Notifications coming soon" aria-label="Notifications" className="relative flex size-10 items-center justify-center rounded-full border border-outline-variant/40 text-secondary">
+                <Icon name="notifications" className="text-[22px]" />
+                <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-red-500" />
+              </button>
+              <ProfileMenu />
+            </>
+          ) : (
+            <>
+              <NavLink href="/sign-in">Log In</NavLink>
+              <Button
+                href="/sign-up"
+                className="rounded-full bg-[#10131a] px-6 py-2.5 text-label-lg font-semibold text-white shadow-md hover:bg-inverse-surface motion-safe:hover:-translate-y-0.5 sm:px-7 sm:py-3"
+              >
+                Create an account
+              </Button>
+            </>
+          )}
         </div>
-
       </div>
     </header>
   );

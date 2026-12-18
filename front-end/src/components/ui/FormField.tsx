@@ -55,7 +55,7 @@ export function FormField({
                     <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        // aria-label={showPassword ? 'Hide password' : 'Show password'} // screen reader
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         className="absolute right-3 flex items-center text-secondary"
                     >
                         <Icon
@@ -70,7 +70,7 @@ export function FormField({
             {error && (
                 <p
                     id={`${id}-error`}
-                    className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" >
+                    className="mt-2 rounded-lg bg-linear-to-r from-primary-container/60 to-primary-container/20 px-3 py-2 text-sm text-on-surface" >
                     {error}
                 </p>
             )}
