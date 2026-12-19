@@ -26,7 +26,7 @@ remove-containers:
 	@docker compose rm --stop --force $(SERVICE)
 
 remove-images:
-	@docker compose down --rmi all $(SERVICE)
+	@docker rmi -f $(docker images -q)
 
 restart:
 	@docker compose restart $(SERVICE)
