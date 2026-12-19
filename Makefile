@@ -20,7 +20,7 @@ stop:
 	@docker compose stop $(SERVICE)
 
 down:
-	@docker compose down
+	@docker compose down -v
 
 remove-containers:
 	@docker compose rm --stop --force $(SERVICE)

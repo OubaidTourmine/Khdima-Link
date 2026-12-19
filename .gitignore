@@ -85,3 +85,7 @@ pnpm-debug.log*
 micro-services/company-jobs/src/generated/
 .vscode/
 .md
+
+# Playwright
+/front-end/test-results/
+/front-end/playwright-report/

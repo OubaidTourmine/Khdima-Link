@@ -4,6 +4,7 @@ import { FortyTwoAuthButton } from '../ui/FortyTwoAuthButton';
 import { AuthFooter } from './AuthFooter';
 import { useContext, useState } from 'react';
 import type { FormEvent } from 'react';
+import { navigate } from '../../utils/navigation';
 import { validateSignUp } from '../../utils/validateSignUp';
 import type { SignUpErrors } from '../../utils/validateSignUp';
 import { SignUpRoleSelector } from '../ui/SignUpRoleSelector';
@@ -25,7 +26,6 @@ export function SignUpForm({ role }: SignUpFormProps) {
   // Keep the sign-up errors from the latest submit in React state.
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [serverError, setServerError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 
@@ -45,7 +45,6 @@ export function SignUpForm({ role }: SignUpFormProps) {
     }
 
     setServerError('');
-    setSuccessMessage('');
 
     const nextErrors = validateSignUp(event.currentTarget);
 
@@ -86,7 +85,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
         return;
       }
 
-      setSuccessMessage('Account created successfully. Please sign in.');
+      navigate('/sign-in', { replace: true });
     } catch {
       setServerError('Something went wrong. Please try again.');
     } finally {
@@ -98,7 +97,6 @@ export function SignUpForm({ role }: SignUpFormProps) {
   async function handleGoogleSignUp(idToken: string) {
     if (isSubmitting) return;
     setServerError('');
-    setSuccessMessage('');
     setIsSubmitting(true);
 
     try {
@@ -152,15 +150,6 @@ export function SignUpForm({ role }: SignUpFormProps) {
               className="rounded-lg bg-linear-to-r from-primary-container/60 to-primary-container/20 p-3 text-sm text-on-surface"
             >
               {serverError}
-            </p>
-          )}
-
-          {successMessage && (
-            <p
-              role="status"
-              className="rounded-lg bg-primary-container/30 p-3 text-sm text-on-surface"
-            >
-              {successMessage}
             </p>
           )}
 
