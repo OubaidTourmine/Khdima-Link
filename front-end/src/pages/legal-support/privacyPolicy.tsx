@@ -1,258 +1,161 @@
-import { LegalDocument, LegalSection } from './LegalDocument';
-
-const retentionCategories = [
-  'Account information',
-  'Saved CVs',
-  'Submitted applications',
-  'Messages and attachments',
-  'Interview records',
-  'Technical logs',
-];
+import { LegalSection, PolicyDocument } from './LegalDocument';
 
 export function PrivacyPolicy() {
   return (
-    <LegalDocument
+    <PolicyDocument
       title="Privacy Policy"
-      description="Learn how KhdimaLink handles your information when you search for jobs or hire talent."
+      description="Learn what information KhdimaLink collects, who can access your CV and applications, and how to exercise your privacy rights."
+      links={[
+        { href: '#sec-4', label: 'Who sees my CV?' },
+        { href: '#sec-9', label: 'Exercise my rights' },
+        { href: '#sec-10', label: 'Cookies' },
+        { href: '/terms', label: 'Terms of Service' },
+      ]}
     >
-      <div className="pb-7 mb-9 border-b border-outline-variant/25 space-y-3">
+      <LegalSection number={1} title="Who handles your information">
         <p>
-          KhdimaLink is a recruitment platform that connects candidates with recruiters.
-          This Privacy Policy explains how personal information is collected, used, shared,
-          stored, and managed when you use our platform.
+          KhdimaLink manages the personal information you share when you create an account, apply for a job
+          or recruit on behalf of a company. We use this information to connect candidates with hiring teams,
+          coordinate interviews, protect accounts and resolve service issues.
         </p>
         <p>
-          This includes information used to create accounts, build candidate profiles,
-          submit job applications, communicate with recruiters, and manage interviews.
+          You can read this policy without signing in. For questions about a specific record or application,
+          see <a href="#sec-9">how to make a privacy request</a>.
         </p>
-      </div>
+      </LegalSection>
 
-      <div className="space-y-9 [&_strong]:font-semibold [&_strong]:text-[#10131A]">
-        <LegalSection number={1} title="About KhdimaLink">
-          <p>KhdimaLink helps candidates discover job opportunities and allows recruiters to manage hiring activities.</p>
-          <p>For privacy-related questions, users can contact the organization responsible for operating KhdimaLink.</p>
-          <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 p-4 sm:p-5 space-y-2 text-sm">
-            <p className="font-bold text-[#10131A] text-body-sm uppercase tracking-wider">Operator Details (Pending Confirmation)</p>
-            <ul className="space-y-1.5">
-              <li><strong>Legal operator name:</strong> [LEGAL ENTITY]</li>
-              <li><strong>Contact email:</strong> [PRIVACY CONTACT]</li>
-              <li><strong>Business address:</strong> [REGISTERED ADDRESS]</li>
-              <li><strong>Registration or data protection details:</strong> [VERIFIED INFORMATION]</li>
-            </ul>
-          </div>
-        </LegalSection>
+      <LegalSection number={2} title="Accounts and profiles">
+        <p>
+          Email registration requires a first name, last name, email address, password and account role.
+          We use these details to identify your account, authenticate you and open the right workspace.
+          Without them we cannot complete email registration.
+        </p>
+        <p>
+          If you choose Google or 42, we receive a provider identifier, name and email address to match or
+          create your account. We can also receive your 42 login. The provider handles your password.
+        </p>
+        <p>
+          A candidate can add a professional title, phone number, location and summary. These fields are
+          optional. You can edit them in your profile or leave them blank and still apply.
+        </p>
+      </LegalSection>
 
-        <LegalSection number={2} title="Information We Collect">
-          <p>We collect and process information needed to operate KhdimaLink's candidate and recruiter features.</p>
-          <div className="space-y-4 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#10131A] [&_h3]:mb-1.5">
-            <div>
-              <h3>Account Information</h3>
-              <p className="mb-2">When users register or sign in, KhdimaLink may process:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Full name and email address.</li>
-                <li>Account role (Candidate or Recruiter).</li>
-                <li>Authentication information and account settings.</li>
-              </ul>
-              <p className="mt-2 text-sm text-[#606A7B]">Password credentials are handled using secure authentication practices and are never stored in plain text.</p>
-            </div>
+      <LegalSection number={3} title="Companies and invitations">
+        <p>
+          Company profiles, logos and published vacancies can be visible to visitors. Keep private contact
+          information out of public descriptions. A company owner can enter a recruiter’s email to send an
+          invitation. We use it to find the account and record the invitation and its outcome.
+        </p>
+        <p>
+          If you join, the owner can see your name, email and company role to manage access. Declining
+          the invitation leaves your account outside that company.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>Candidate Profile Information</h3>
-              <p className="mb-2">Candidates may provide information in their workspace profile, including:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Professional title, contact information, and location.</li>
-                <li>Professional summary, skills, work experience, education, and projects.</li>
-                <li>Profile photo, when supported.</li>
-              </ul>
-            </div>
+      <LegalSection number={4} title="CVs and applications">
+        <p>
+          Saving a PDF in your workspace lets you reuse it. To apply, you must select a CV and a job.
+          You can leave the application note blank. We record the submission, its status and the recruiter’s decisions.
+        </p>
+        <p>
+          <strong>Submitting gives authorized recruiters for that job access to your application.</strong>{' '}
+          They can read your note and view or download the selected CV. Uploading a new CV does not
+          replace the one attached to an earlier application. Removing a saved CV can leave it available
+          through existing applications.
+        </p>
+        <p>
+          Leave out national identity numbers, bank details, health information, religious or political views
+          and other sensitive details. Do not include another person’s private contact details.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>CV Information</h3>
-              <p className="mb-2">Candidates may upload a CV file to their profile. A CV may contain:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Contact information, education, work experience, skills, and professional qualifications.</li>
-                <li>Any other information the candidate chooses to include in the document.</li>
-              </ul>
-              <p className="mt-2 text-sm text-[#606A7B]">Candidates should avoid uploading unnecessary sensitive personal information in their CV.</p>
-            </div>
+      <LegalSection number={5} title="Conversations and interviews">
+        <p>
+          For each conversation, we store the text, participants, timestamps and read status so the candidate
+          and assigned recruiter can follow the discussion. We also store interview times, locations or meeting
+          links, changes and outcomes. Participants receive relevant updates in their workspace.
+        </p>
+        <p>
+          If you follow a meeting link, the meeting provider handles your visit under its own privacy rules.
+          Check the destination before joining or sharing information.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>Job Application Information</h3>
-              <p className="mb-2">When a candidate applies for a job, KhdimaLink may process:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Selected job posting, submitted CV, and optional application note.</li>
-                <li>Application submission details, application status, and recruitment decisions.</li>
-              </ul>
-            </div>
+      <LegalSection number={6} title="Storage and external services">
+        <p>
+          We store account records, recruitment information and uploaded files on the servers that run
+          KhdimaLink. Authorized administrators may need access to resolve support requests, investigate
+          security incidents or restore data after an interruption.
+          We may disclose information when required by law.
+        </p>
+        <p>
+          Pages load fonts, icons and sign-in software from Google. Even without signing in, these requests
+          can send Google your IP address and browser details. Signing in with 42 also connects you to 42.
+          These providers may process information outside Morocco. See{' '}
+          <a href="https://policies.google.com/privacy">Google’s privacy policy</a> for its practices.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>Recruiter Information</h3>
-              <p className="mb-2">Recruiters may provide:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Full name and work email address.</li>
-                <li>Company profile information, job postings, and recruitment-related account information.</li>
-              </ul>
-            </div>
+      <LegalSection number={7} title="Security and service logs">
+        <p>
+          HTTPS protects traffic between your browser and the application. We store a password hash for email
+          accounts and encrypt authenticator secrets. Account roles and company membership limit access.
+          Messages are stored on the server and do not have end-to-end encryption.
+        </p>
+        <p>
+          To investigate errors and keep the service running, server logs can include IP addresses, request
+          paths, times, browser details and response codes. Monitoring tools also measure availability and
+          resource use. Use a trusted connection and sign out on shared devices.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>Messages and Interviews</h3>
-              <p className="mb-2">To support hiring communication and scheduling, the platform processes:</p>
-              <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-                <li>Messages exchanged between shortlisted candidates and recruiters, including message attachments.</li>
-                <li>Interview scheduling details, dates and times, meeting links or locations, interview status, and hiring decisions.</li>
-              </ul>
-            </div>
+      <LegalSection number={8} title="How long we keep your information">
+        <p>
+          We use account and recruitment records to maintain your workspace and application history.
+          We must delete or anonymize personal data when it is no longer needed for these purposes, unless
+          the law requires us to keep it. Profiles, applications and conversations have no automatic expiry
+          date. Signing out or leaving a company does not erase these records.
+        </p>
+        <p>
+          The scheduled database backups normally retain about seven days of copies. This period applies
+          to backups only. A record removed from the live database can remain in an older backup until
+          that copy expires. A recruiter’s previous download is separate from the platform copy.
+        </p>
+      </LegalSection>
 
-            <div>
-              <h3>Technical Information</h3>
-              <p className="text-[#606A7B]">
-                Depending on the live technical implementation, the platform may process basic device,
-                browser, server log, security, or session information strictly required to operate and
-                protect the service. <strong>[CONFIRM LOGGING &amp; TELEMETRY COLLECTED IN PRODUCTION]</strong>
-              </p>
-            </div>
-          </div>
-        </LegalSection>
+      <LegalSection number={9} title="Your rights and how to contact us">
+        <p>
+          Under Morocco’s Law No. 09-08, you can ask whether we hold information about you, obtain access
+          and request corrections. You can object on legitimate grounds and ask us to erase or block data
+          processed unlawfully, including inaccurate or incomplete records.
+        </p>
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>Use our <a href="/contact-us">Contact Us</a> page to reach KhdimaLink. Identify your message as a privacy request.</li>
+          <li>Identify the account and explain what you want to review, correct or remove. For an application, include the job title. We may need to verify your identity.</li>
+          <li>Never send a password, verification code, identity document or full CV with the initial request.</li>
+        </ol>
+        <p>
+          You can also <a href="https://www.cndp.ma/deposer-une-plainte/">file a complaint with Morocco’s data protection authority (CNDP)</a>.
+          Its <a href="https://www.cndp.ma/conformite-des-sites-web/">website guidance</a> explains how Law No. 09-08 applies online.
+        </p>
+      </LegalSection>
 
-        <LegalSection number={3} title="How We Use Your Information">
-          <p>KhdimaLink uses personal information strictly to provide and maintain its recruitment features, including:</p>
-          <ul className="list-disc pl-5 space-y-1.5 text-[#606A7B]">
-            <li>Creating and managing candidate and recruiter accounts.</li>
-            <li>Authenticating users and maintaining account security.</li>
-            <li>Maintaining candidate profiles and saving or managing CVs.</li>
-            <li>Submitting job applications and helping recruiters review applications.</li>
-            <li>Supporting direct communication between shortlisted candidates and recruiters.</li>
-            <li>Scheduling and managing interviews, and sending interview and message notifications.</li>
-            <li>Responding to support and account requests, and complying with applicable legal obligations.</li>
-          </ul>
-        </LegalSection>
-
-        <LegalSection number={4} title="How Information Is Shared">
-          <p>
-            Access to information on KhdimaLink is structured around each user's role and active recruitment workflow.
-            Candidate profiles are not made publicly searchable, and recruiters cannot access private information for every registered candidate.
-          </p>
-          <div className="space-y-2.5">
-            <p>
-              <strong>Candidates:</strong> Candidates can view and manage their own profiles, saved CVs, submitted applications,
-              interviews, and conversations through their workspace.
-            </p>
-            <p>
-              <strong>Recruiters:</strong> Recruiters may access candidate information submitted in connection with their relevant
-              job applications—including the submitted CV and optional application note—according to the platform's access rules,
-              as well as their own recruitment conversations and interview records.
-            </p>
-            <p>
-              <strong>Service Providers:</strong> KhdimaLink may rely on technical service providers for hosting, authentication,
-              or file storage depending on the deployed system. <strong>[CONFIRM HOSTING, AUTHENTICATION, AND STORAGE PROVIDERS]</strong>
-            </p>
-            <p><strong>Legal Requests:</strong> Information may be disclosed when required by applicable law or valid legal process, subject to relevant legal protections.</p>
-          </div>
-        </LegalSection>
-
-        <LegalSection number={5} title="Your CV and Job Applications">
-          <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 p-4 sm:p-5 space-y-2">
-            <p>Candidates can upload a saved CV to their profile and choose to use it when applying for jobs.</p>
-            <p>When a candidate submits an application, the selected CV becomes part of that job application.</p>
-            <p><strong>Replacing or deleting the saved profile CV does not automatically change or remove CV copies already submitted with previous applications.</strong></p>
-          </div>
-          <p className="text-[#606A7B]">Submitted application information continues to be accessed according to the relevant recruitment workflow and applicable data retention rules.</p>
-        </LegalSection>
-
-        <LegalSection number={6} title="Messages and Interviews">
-          <p>KhdimaLink processes conversation messages and attachments so shortlisted candidates and recruiters can communicate about a specific application.</p>
-          <p>When a recruiter schedules an interview, relevant interview details may be displayed to both participants, including:</p>
-          <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-            <li>Interview date, time, and time zone.</li>
-            <li>Interview type and meeting link or physical location.</li>
-            <li>Interview status and updates.</li>
-          </ul>
-          <p className="text-sm">
-            <strong>[TECHNICAL NOTE FOR REVIEW: Confirm message transport/storage protections and whether external meeting tools have separate privacy terms.]</strong>
-          </p>
-        </LegalSection>
-
-        <LegalSection number={7} title="How We Protect Information">
-          <p>
-            KhdimaLink uses technical and organizational measures intended to protect personal information against unauthorized access,
-            loss, and misuse. The specific safeguards depend on the systems used to operate the platform.
-          </p>
-          <p className="text-[#606A7B]">
-            While we work to protect user information, no online system or electronic storage method can guarantee absolute security.{' '}
-            <strong>[CONFIRM IMPLEMENTED SECURITY SAFEGUARDS BEFORE PUBLICATION]</strong>
-          </p>
-        </LegalSection>
-
-        <LegalSection number={8} title="How Long We Keep Information">
-          <p>How long KhdimaLink keeps information depends on account needs, active recruitment workflows, and applicable legal obligations.</p>
-          <div className="overflow-x-auto rounded-xl border border-outline-variant/30">
-            <table className="w-full text-left border-collapse text-sm" aria-label="Data retention periods">
-              <thead>
-                <tr className="bg-surface-container-low border-b border-outline-variant/30 text-[#10131A]">
-                  <th scope="col" className="py-3 px-4">Information Category</th>
-                  <th scope="col" className="py-3 px-4">Retention Period</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/20 text-[#606A7B]">
-                {retentionCategories.map((category) => (
-                  <tr key={category}>
-                    <th scope="row" className="py-2.5 px-4 font-medium text-[#10131A]">{category}</th>
-                    <td className="py-2.5 px-4">[RETENTION PERIOD — TO BE CONFIRMED]</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-sm text-[#606A7B]">
-            Deleting an account may not automatically remove records that must be retained for lawful purposes or legitimate
-            recruitment audit obligations. <strong>[CONFIRM EXACT ACCOUNT DELETION BEHAVIOR]</strong>
-          </p>
-        </LegalSection>
-
-        <LegalSection number={9} title="Your Privacy Rights">
-          <p>Depending on applicable data protection laws, users may have rights regarding their personal information, including:</p>
-          <ul className="list-disc pl-5 space-y-1 text-[#606A7B]">
-            <li>Requesting access to personal information held about them.</li>
-            <li>Requesting correction of inaccurate or incomplete information.</li>
-            <li>Objecting to certain processing or requesting deletion where applicable.</li>
-          </ul>
-          <p className="text-[#606A7B]">
-            Users can manage their profile and CV directly in their workspace, or submit privacy requests using <strong>[PRIVACY CONTACT]</strong>.
-          </p>
-        </LegalSection>
-
-        <LegalSection number={10} title="Cookies and Session Information">
-          <p>
-            KhdimaLink may use authentication or session technologies to keep users signed in and maintain account security.{' '}
-            <strong>[CONFIRM SESSION STORAGE / COOKIE MECHANISM AND WHETHER ANY OPTIONAL COOKIES ARE USED]</strong>
-          </p>
-        </LegalSection>
-
-        <LegalSection number={11} title="International Data Transfers">
-          <p>
-            User information is stored and processed in <strong>[HOSTING LOCATION / REGION — TO BE CONFIRMED]</strong>.
-            If information is transferred across borders, any applicable transfer mechanisms will be documented here once verified.{' '}
-            <strong>[CONFIRM INFRASTRUCTURE LOCATIONS AND TRANSFER SAFEGUARDS]</strong>
-          </p>
-        </LegalSection>
-
-        <LegalSection number={12} title="Changes to This Privacy Policy">
-          <p>
-            This Privacy Policy may be updated when the platform, legal requirements, or data practices change.
-            When updated, the current approved version and effective date will be made available on this page.
-          </p>
-        </LegalSection>
-
-        <LegalSection number={13} title="Contact Us">
-          <p>If you have questions about this Privacy Policy or wish to submit a privacy request, please contact:</p>
-          <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 p-4 sm:p-5 space-y-1.5 text-sm">
-            <p><strong>Operator:</strong> [LEGAL ENTITY]</p>
-            <p><strong>Privacy Contact:</strong> [PRIVACY CONTACT]</p>
-            <p><strong>Registered Address:</strong> [REGISTERED ADDRESS]</p>
-            <p><strong>Regulatory / Registration Details:</strong> [VERIFIED INFORMATION]</p>
-          </div>
-        </LegalSection>
-      </div>
-    </LegalDocument>
+      <LegalSection number={10} title="Cookies and sign-in choices">
+        <p>
+          The <code>refresh_token</code> cookie renews your session. By default it is a browser session
+          cookie and the server token lasts up to seven days. Choosing <strong>Remember me</strong> lets
+          the cookie persist for up to 30 days. Renewing the session can restart these periods.
+        </p>
+        <p>
+          If you choose 42, the <code>oauth_state</code> cookie helps check that the returning sign-in
+          request belongs to your browser. It lasts up to five minutes.
+        </p>
+        <p>
+          Leave Remember me unchecked on shared devices. You can sign out and clear or block cookies in
+          your browser’s site settings. Blocking them can prevent 42 sign-in or stop the site from keeping
+          you signed in.
+        </p>
+      </LegalSection>
+    </PolicyDocument>
   );
 }

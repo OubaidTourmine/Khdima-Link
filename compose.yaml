@@ -75,6 +75,8 @@ services:
       
   hiring:
     build: ./micro-services/hiring
+    volumes:
+      - hiring_uploads:/app/uploads
     environment:
       SERVICE_NAME: hiring
       COMMUNICATION_SERVICE_URL: http://communication:3000
@@ -324,6 +326,7 @@ services:
 
 volumes:
   frontend_tls:
+  hiring_uploads:
   rabbitmq_data:
   prometheus_data:
   postgres_data:

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { AuthProvider } from './context/AuthProvider';
+import { NotificationsProvider } from './components/site/NotificationsMenu';
 import { handleInternalLink } from './utils/navigation';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
@@ -48,6 +50,20 @@ function App() {
       document.removeEventListener('click', handleInternalLink);
     };
   }, []);
+  // Reading either policy must work even when Identity is unavailable.
+  if (pathName === '/privacy-policy') return <PrivacyPolicy />;
+  if (pathName === '/terms') return <TermsOfService />;
+
+  return (
+    <AuthProvider>
+      <NotificationsProvider>
+        <SessionRoutes pathName={pathName} route={route} />
+      </NotificationsProvider>
+    </AuthProvider>
+  );
+}
+
+function SessionRoutes({ pathName, route }: { pathName: string; route: string }) {
   if (pathName === '/sign-in')
     return <SignIn />
   // AuthProvider has already tried to restore the HttpOnly cookie on page load.
@@ -59,8 +75,6 @@ function App() {
   }
   if (pathName === '/sign-up')
     return <SignUp />
-  if (pathName === '/privacy-policy') return <PrivacyPolicy />;
-  if (pathName === '/terms') return <TermsOfService />;
   if (pathName === '/help-faq') return <HelpFAQ />;
   if (pathName === '/contact-us') return <ContactUs />;
 

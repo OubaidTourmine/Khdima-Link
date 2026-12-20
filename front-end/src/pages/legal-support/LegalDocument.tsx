@@ -32,6 +32,26 @@ type LegalDocumentProps = {
   children: ReactNode;
 };
 
+export function PolicyDocument({
+  title, description, links, children,
+}: Pick<LegalDocumentProps, 'title' | 'description' | 'children'> & {
+  links: { href: string; label: string }[];
+}) {
+  return (
+    <LegalDocument compact eyebrow="KhdimaLink · Legal" title={title} description={description}>
+      <div className="space-y-9 [&_a]:font-semibold [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-on-surface">
+        <div className="space-y-3">
+          <p className="text-sm text-secondary">Last updated <time dateTime="2026-12-20">20 December 2026</time></p>
+          <nav aria-label="Quick links" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {links.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
+          </nav>
+        </div>
+        {children}
+      </div>
+    </LegalDocument>
+  );
+}
+
 export function LegalDocument({
   eyebrow = 'Legal Document',
   compact = false,

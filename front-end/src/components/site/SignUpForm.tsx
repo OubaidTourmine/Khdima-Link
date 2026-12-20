@@ -140,7 +140,10 @@ export function SignUpForm({ role }: SignUpFormProps) {
             Create an account
           </h1>
           <p className="text-sm leading-relaxed text-secondary">
-            Join KhdimaLink to discover curated tech roles and connect directly with hiring teams.
+            KhdimaLink uses your name, email and role to create your account. Learn how to{' '}
+            <a href="/privacy-policy#sec-9" className="font-semibold underline underline-offset-2">
+              access, correct or object to the use of your data
+            </a>.
           </p>
         </div>
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
@@ -231,7 +234,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
               <a href="/terms" className="font-bold text-[#10131A] no-underline hover:underline">
                 Terms of Service
               </a>
-              {' and '}
+              {' and consent to the use of my account details as explained in the '}
               <a href="/privacy-policy" className="font-bold text-[#10131A] no-underline hover:underline">
                 Privacy Policy.
               </a>
