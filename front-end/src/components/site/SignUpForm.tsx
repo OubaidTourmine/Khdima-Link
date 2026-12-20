@@ -94,13 +94,13 @@ export function SignUpForm({ role }: SignUpFormProps) {
   }
 
   // about auth google
-  async function handleGoogleSignUp(idToken: string) {
+  async function handleGoogleSignUp(googleCode: string) {
     if (isSubmitting) return;
     setServerError('');
     setIsSubmitting(true);
 
     try {
-      const response = await googleLogin(idToken, selectedRole);
+      const response = await googleLogin(googleCode, selectedRole);
       if (response.status === 202) {
         setChallenge(await response.json());
         return;
@@ -266,12 +266,11 @@ export function SignUpForm({ role }: SignUpFormProps) {
 
         <div className={`grid grid-cols-1 gap-3 ${selectedRole === 'CANDIDATE' ? 'sm:grid-cols-2' : ''}`}>
           <GoogleAuthButton
-            onCredential={handleGoogleSignUp}
-            text="signup_with"
+            onCode={handleGoogleSignUp}
             disabled={isSubmitting}
           />
           {selectedRole === 'CANDIDATE' && (
-            <FortyTwoAuthButton disabled={isSubmitting} setPending={setIsSubmitting} />
+            <FortyTwoAuthButton disabled={isSubmitting} />
           )}
         </div>
 

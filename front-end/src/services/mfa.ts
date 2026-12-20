@@ -3,7 +3,7 @@ import { apiFetch, type AuthenticatedRequest } from './apiClient';
 import type { AuthSession } from '../types/auth';
 import type { MfaChallenge, MfaEnrollment, MfaStatus } from '../types/mfa';
 
-type EnrollmentProof = { password: string } | { googleIdToken: string };
+type EnrollmentProof = { password: string } | { googleCode: string };
 
 async function readResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {

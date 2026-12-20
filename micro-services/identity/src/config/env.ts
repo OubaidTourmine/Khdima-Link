@@ -22,6 +22,7 @@ const schema = z.object({
     REFRESH_TTL_SHORT: z.coerce.number().int().min(1).max(365).optional(),
     REFRESH_TTL_LONG: z.coerce.number().int().min(1).max(365).default(30),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
     FORTYTWO_CLIENT_ID: optionalNonEmptyString,
     FORTYTWO_CLIENT_SECRET: optionalNonEmptyString,
     FORTYTWO_REDIRECT_URI: optionalUrl,

@@ -1,45 +1,46 @@
 .DEFAULT_GOAL := up
 
 SERVICE ?=
+COMPOSE := ./scripts/compose.sh
 
 .PHONY: up build pull health stop down remove-containers remove-images restart ps services backup restore-test
 
 up:
-	@docker compose up --build -d $(SERVICE)
+	@$(COMPOSE) up --build -d $(SERVICE)
 
 build:
-	@docker compose build $(SERVICE)
+	@$(COMPOSE) build $(SERVICE)
 
 pull:
-	@docker compose pull --ignore-buildable $(SERVICE)
+	@$(COMPOSE) pull --ignore-buildable $(SERVICE)
 
 health:
-	@docker compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}' $(SERVICE)
+	@$(COMPOSE) ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Health}}' $(SERVICE)
 
 stop:
-	@docker compose stop $(SERVICE)
+	@$(COMPOSE) stop $(SERVICE)
 
 down:
-	@docker compose down -v
+	@$(COMPOSE) down -v
 
 remove-containers:
-	@docker compose rm --stop --force $(SERVICE)
+	@$(COMPOSE) rm --stop --force $(SERVICE)
 
 remove-images:
-	@docker rmi -f $(docker images -q)
+	@docker rmi -f $$(docker images -q)
 
 restart:
-	@docker compose restart $(SERVICE)
+	@$(COMPOSE) restart $(SERVICE)
 
 ps:
-	@docker compose ps --all $(SERVICE)
+	@$(COMPOSE) ps --all $(SERVICE)
 
 services:
-	@docker compose config --services
+	@$(COMPOSE) config --services
 
 backup:
-	@docker compose exec -T postgres-backup sh /scripts/backup-postgres.sh
-	@docker compose exec -T redis-backup sh /scripts/backup-redis.sh
+	@$(COMPOSE) exec -T postgres-backup sh /scripts/backup-postgres.sh
+	@$(COMPOSE) exec -T redis-backup sh /scripts/backup-redis.sh
 
 restore-test:
 	@bash docker/backups/restore-postgres-test.sh "$$PG_BACKUP"

@@ -1,3 +1,4 @@
+import { exchangeGoogleCode } from "./google-code";
 import { Router } from "express";
 import { validate } from "../../middleware/validate";
 import { requireAuth, requireRole } from "../../middleware/requireAuth";
@@ -9,12 +10,12 @@ const router = Router();
 
 router.post("/register", validate(registerSchema), controller.register);
 router.post("/login", validate(loginSchema), controller.login);
-router.post("/google", validate(googleLoginSchema), controller.googleLogin);
+router.post("/google", exchangeGoogleCode("idToken"), validate(googleLoginSchema), controller.googleLogin);
 router.post("/google/link", requireAuth, validate(googleLinkSchema), controller.linkGoogle);
 router.get("/42", oauthController.startFortytwo);
 router.get("/42/callback", oauthController.fortytwoCallback);
 router.get("/mfa", requireAuth, controller.mfaStatus);
-router.post("/mfa/enroll", requireAuth, validate(mfaEnrollmentSchema), controller.mfaEnrollment);
+router.post("/mfa/enroll", requireAuth, exchangeGoogleCode("googleIdToken"), validate(mfaEnrollmentSchema), controller.mfaEnrollment);
 router.post("/mfa/enable", requireAuth, validate(mfaCodeSchema), controller.enableMfa);
 router.post("/mfa/challenge", validate(mfaChallengeSchema), controller.completeMfaLogin);
 router.post("/mfa/disable", requireAuth, validate(mfaCodeSchema), controller.disableMfa);

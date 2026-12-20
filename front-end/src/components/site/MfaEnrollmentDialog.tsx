@@ -25,7 +25,7 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
         return () => modal.close();
     }, []);
 
-    async function confirm(proof: { password: string } | { googleIdToken: string }) {
+    async function confirm(proof: { password: string } | { googleCode: string }) {
         if (!dialog.current?.open || pending || setupKey) return;
         setError('');
         setPending(true);
@@ -154,7 +154,7 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
                     {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
                         <>
                             <p className="text-center text-xs text-secondary">Or confirm with your Google account</p>
-                            <GoogleAuthButton disabled={pending} onCredential={googleIdToken => void confirm({ googleIdToken })} />
+                            <GoogleAuthButton disabled={pending} onCode={googleCode => void confirm({ googleCode })} />
                         </>
                     )}
                     {error && <p role="alert" className="rounded-xl bg-primary-container/30 p-3 text-sm">{error}</p>}

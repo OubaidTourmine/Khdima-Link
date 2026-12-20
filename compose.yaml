@@ -111,6 +111,7 @@ services:
       IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       SERVICE_NAME: identity
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
       FORTYTWO_CLIENT_ID: "${FORTYTWO_CLIENT_ID:-}"
       FORTYTWO_CLIENT_SECRET: "${FORTYTWO_CLIENT_SECRET:-}"
       FORTYTWO_REDIRECT_URI: "${FORTYTWO_REDIRECT_URI:-}"
@@ -174,16 +175,17 @@ services:
 
   telegraf:
     image: telegraf:1.40.3
-    user: "999:999"
-    group_add:
-      - "${DOCKER_SOCKET_GID:-0}"
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/telegraf/entrypoint.sh"]
+    command: ["telegraf"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-hireflow}
       POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:?Missing monitoring password}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Missing Redis password}
     volumes:
       - ./monitoring/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ./monitoring/telegraf/entrypoint.sh:/etc/telegraf/entrypoint.sh:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
     ports:
       - "127.0.0.1:${TELEGRAF_PORT:-9273}:9273"
 

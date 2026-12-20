@@ -1,21 +1,8 @@
 import { API_BASE_URL } from '../config/api';
 
-export async function startFortyTwo(rememberMe: boolean) {
+export function startFortyTwo(rememberMe: boolean) {
     const url = `${API_BASE_URL}/auth/42?rememberMe=${rememberMe}`;
 
-    // Check availability without storing a state cookie or following the redirect.
-    // Only the browser navigation below should start the actual OAuth session.
-    const response = await fetch(url, {
-        method: 'HEAD',
-        redirect: 'manual',
-        credentials: 'omit',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(10_000),
-    });
-
-    if (response.type !== 'opaqueredirect') {
-        throw new Error('42 sign-in unavailable');
-    }
     window.location.assign(url);
 }
 

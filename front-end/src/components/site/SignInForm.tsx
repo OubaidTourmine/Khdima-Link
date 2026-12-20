@@ -115,13 +115,13 @@ export function SignInForm({ initialError = '' }: { initialError?: string }) {
 
 
     // about google auth
-    async function handleGoogleSignIn(idToken: string) {
+    async function handleGoogleSignIn(googleCode: string) {
         if (isSubmitting) return;
         setServerError('');
         setIsSubmitting(true);
 
         try {
-            const response = await googleLogin(idToken);
+            const response = await googleLogin(googleCode);
 
             if (response.status === 202) {
                 const data: MfaChallenge = await response.json();
@@ -250,14 +250,12 @@ export function SignInForm({ initialError = '' }: { initialError?: string }) {
 
                 <div className="grid grid-cols-2 gap-3">
                     <GoogleAuthButton
-                        onCredential={handleGoogleSignIn}
-                        text="signin_with"
+                        onCode={handleGoogleSignIn}
                         disabled={isSubmitting}
                     />
                     <FortyTwoAuthButton
                         rememberMe={rememberMe}
                         disabled={isSubmitting}
-                        setPending={setIsSubmitting}
                     />
                 </div>
 

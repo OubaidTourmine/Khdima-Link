@@ -42,7 +42,7 @@ export async function getCurrentUser(accessToken: string) {
 }
 
 export async function googleLogin(
-    idToken: string,
+    googleCode: string,
     role?: 'CANDIDATE' | 'RECRUITER',
 ) {
     return fetch(`${API_BASE_URL}/auth/google`, {
@@ -52,6 +52,6 @@ export async function googleLogin(
         },
         credentials: 'include',
         signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify(role ? { idToken, role } : { idToken }),
+        body: JSON.stringify(role ? { googleCode, role } : { googleCode }),
     });
 }

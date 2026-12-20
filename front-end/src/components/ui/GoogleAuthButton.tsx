@@ -1,110 +1,69 @@
-import { useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { SocialButton } from './SocialButton';
 
-declare global {
-    interface Window {
-        google?: {
-            accounts: {
-                id: {
-                    initialize: (config: {
-                        client_id: string;
-                        callback: (response: { credential?: string }) => void;
-                    }) => void;
-                    renderButton: (
-                        parent: HTMLElement,
-                        options: {
-                            theme?: 'outline' | 'filled_blue' | 'filled_black';
-                            size?: 'large' | 'medium' | 'small';
-                            text?: 'signin_with' | 'signup_with' | 'continue_with';
-                            shape?: 'rectangular' | 'pill';
-                            width?: number;
-                        },
-                    ) => void;
-                };
-            };
-        };
-    }
-}
+type GoogleCodeClient = {
+    initCodeClient(options: {
+        client_id: string;
+        scope: string;
+        ux_mode: 'popup';
+        callback: (result: { code?: string }) => void;
+        error_callback: (error: { type: string }) => void;
+    }): { requestCode(): void };
+};
 
 type GoogleAuthButtonProps = {
-    onCredential: (idToken: string) => void;
-    text?: 'signin_with' | 'signup_with' | 'continue_with';
+    onCode: (code: string) => void;
     disabled?: boolean;
 };
 
-export function GoogleAuthButton({
-    onCredential,
-    text = 'continue_with',
-    disabled = false,
-}: GoogleAuthButtonProps) {
-    const buttonContainerRef = useRef<HTMLDivElement>(null);
-    const onCredentialRef = useRef(onCredential);
+export function GoogleAuthButton({ onCode, disabled = false }: GoogleAuthButtonProps) {
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const failure = 'Google sign-in could not be completed. Please try again.';
 
-    useEffect(() => {
-        onCredentialRef.current = onCredential;
-    }, [onCredential]);
-
-    useEffect(() => {
+    function signIn() {
+        const sdk = (window as Window & { google?: { accounts?: { oauth2?: GoogleCodeClient } } }).google?.accounts?.oauth2;
         const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-        if (!clientId || !buttonContainerRef.current) {
+        if (!clientId || !sdk) {
+            setError('Google sign-in could not load. Refresh the page and try again.');
             return;
         }
-
-        const renderGoogleButton = () => {
-            const googleId = window.google?.accounts?.id;
-            const container = buttonContainerRef.current;
-            if (!googleId || !container) {
-                return false;
-            }
-
-            container.innerHTML = '';
-            googleId.initialize({
+        setError('');
+        setPending(true);
+        try {
+            sdk.initCodeClient({
                 client_id: clientId,
-                callback: (response) => {
-                    if (response.credential) {
-                        onCredentialRef.current(response.credential);
-                    }
+                scope: 'openid email profile',
+                ux_mode: 'popup',
+                callback: ({ code }) => {
+                    setPending(false);
+                    if (code) onCode(code);
+                    else setError(failure);
                 },
-            });
-
-            googleId.renderButton(container, {
-                theme: 'outline',
-                size: 'large',
-                text,
-                shape: 'rectangular',
-                width: container.offsetWidth || 210,
-            });
-
-            return true;
-        };
-
-        if (renderGoogleButton()) {
-            return;
+                error_callback: ({ type }) => {
+                    setPending(false);
+                    if (type !== 'popup_closed') setError(failure);
+                },
+            }).requestCode();
+        } catch {
+            setPending(false);
+            setError(failure);
         }
-
-        const intervalId = window.setInterval(() => {
-            if (renderGoogleButton()) {
-                window.clearInterval(intervalId);
-            }
-        }, 100);
-
-        return () => window.clearInterval(intervalId);
-    }, [text]);
+    }
 
     return (
-        <div
-            className={`relative overflow-hidden rounded-xl ${disabled ? 'pointer-events-none opacity-60' : ''
-                }`}
-        >
-            <SocialButton>
-                <img src="/google.png" alt="" className="h-4 w-4 shrink-0 object-contain" />
-                Google
-            </SocialButton>
-
-            <div
-                ref={buttonContainerRef}
-                className="absolute inset-0 flex items-center justify-center opacity-0 [&>div]:w-full"
-            />
-        </div>
+        <>
+            <div className="relative overflow-hidden rounded-xl">
+                <SocialButton disabled={disabled || pending} onClick={signIn}>
+                    <img src="/google.png" alt="" className="h-4 w-4 shrink-0 object-contain" />
+                    Google
+                </SocialButton>
+            </div>
+            {error && (
+                <p role="alert" className="order-last col-span-full text-sm text-red-700">
+                    {error}
+                </p>
+            )}
+        </>
     );
 }

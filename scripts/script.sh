@@ -40,6 +40,6 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-docker compose config >/dev/null
+./scripts/compose.sh config >/dev/null
 echo "[ok] compose.yaml"
-echo "Dependencies are ready. Build the project with: docker compose build"
+echo "Dependencies are ready. Build the project with: make build"
