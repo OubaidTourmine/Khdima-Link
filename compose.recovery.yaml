@@ -1,0 +1,8 @@
+# Explicit opt-in only. Both volumes must already exist and have passed staging.
+volumes:
+  postgres_data:
+    external: true
+    name: ${RECOVERED_POSTGRES_VOLUME:?Set RECOVERED_POSTGRES_VOLUME}
+  redis_data:
+    external: true
+    name: ${RECOVERED_REDIS_VOLUME:?Set RECOVERED_REDIS_VOLUME}

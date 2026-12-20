@@ -14,5 +14,6 @@ ARG VITE_JOBS_API_BASE_URL=
 RUN npm run build
 
 FROM nginx:bookworm
+COPY --chmod=755 docker/20-local-tls.sh /docker-entrypoint.d/20-local-tls.sh
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/

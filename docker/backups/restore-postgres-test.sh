@@ -1,74 +1,38 @@
 #!/usr/bin/env bash
-set -euo pipefail
+store=postgres
+extension=sql.gz
+source "$(dirname "$0")/restore-common.sh" "$@"
 
-BACKUP="${1:-}"
-CONTAINER="hireflow-pg-restore-test"
+gzip -t < "$backup"
+password=$(openssl rand -hex 32)
+container=$(docker run -d --network none -v "$volume:/var/lib/postgresql/data" \
+  -e POSTGRES_PASSWORD="$password" postgres:17-alpine)
 
-if [[ -z "$BACKUP" || ! -f "$BACKUP" ]]; then
-  echo "Usage: $0 backups/postgres/postgres-TIMESTAMP.sql.gz"
-  exit 1
-fi
-
-gzip -t "$BACKUP"
-
-if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
-  echo "ERROR: $CONTAINER already exists."
-  echo "Remove it manually if you no longer need it:"
-  echo "docker rm -f $CONTAINER"
-  exit 1
-fi
-
-echo "[RESTORE] Creating isolated PostgreSQL 17 container..."
-
-docker run -d --rm \
-  --name "$CONTAINER" \
-  --network none \
-  -e POSTGRES_PASSWORD=restore-test-only \
-  postgres:17-alpine >/dev/null
-
-cleanup() {
-  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+# The temporary init server only listens on a Unix socket.
+wait_until docker exec "$container" pg_isready -h 127.0.0.1 -U postgres
+sql() {
+  docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"
 }
-trap cleanup EXIT
 
-echo "[RESTORE] Waiting for PostgreSQL..."
+# The fresh cluster already owns the postgres role. Reissue the monitoring
+# grant as the restore administrator when the dump names the original grantor.
+gzip -dc < "$backup" | LC_ALL=C sed -E '1,/^-- Databases$/ {
+  /^CREATE ROLE postgres;$/d
+  /^GRANT pg_read_all_stats TO telegraf_monitor /s/ GRANTED BY [^;]+;/;/
+}' \
+  | sql -d postgres >/dev/null
 
-for attempt in {1..30}; do
-  if docker exec "$CONTAINER" pg_isready -U postgres >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
+sql -d "${POSTGRES_DB:-hireflow}" -Atc \
+  "SELECT pg_has_role('telegraf_monitor','pg_read_all_stats','MEMBER')" | grep -qx t
 
-docker exec "$CONTAINER" pg_isready -U postgres >/dev/null
-
-echo "[RESTORE] Restoring databases and roles..."
-
-gzip -dc "$BACKUP" \
-  | sed 's/GRANT pg_read_all_stats TO telegraf_monitor WITH INHERIT TRUE GRANTED BY hireflow;/GRANT pg_read_all_stats TO telegraf_monitor WITH INHERIT TRUE;/' \
-  | docker exec -i "$CONTAINER" \
-      psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  >/dev/null
-
-echo "[RESTORE] Verifying application databases..."
-
-for database in hireflow khdimalink_communication khdimalink_company_jobs; do
-  docker exec "$CONTAINER" \
-    psql -U postgres -d "$database" \
-    -Atc "SELECT current_database();" | grep -Fx "$database"
-done
-
-echo "[RESTORE] Verifying monitoring role..."
-
-docker exec "$CONTAINER" \
-  psql -U postgres -d postgres \
-  -Atc "SELECT pg_has_role('telegraf_monitor', 'pg_read_all_stats', 'MEMBER');" \
-  | grep -Fx t
-
-echo "[RESTORE] Checking Company-Jobs data..."
-
-docker exec "$CONTAINER" \
-  psql -U postgres -d khdimalink_company_jobs \
-  -c 'SELECT COUNT(*) AS restored_jobs FROM public."Job";'
-
-echo "[RESTORE] SUCCESS: Isolated PostgreSQL recovery verified."
+check_table() {
+  local count
+  count=$(sql -d "$1" -Atc "SELECT count(*) FROM public.\"$2\";")
+  echo "$1.$2: $count rows"
+}
+check_table "${COMMUNICATION_DB:-khdimalink_communication}" Message
+check_table "${COMPANY_DB:-khdimalink_company_jobs}" Job
+check_table "${IDENTITY_DB:-khdima_identity_db}" User
+check_table "${HIRING_DB:-khdima_hiring_db}" Application
+check_table "${NOTIFICATION_DB:-khdimalink_notification}" Notification
+finish_restore

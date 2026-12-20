@@ -40,3 +40,7 @@ services:
 backup:
 	@docker compose exec -T postgres-backup sh /scripts/backup-postgres.sh
 	@docker compose exec -T redis-backup sh /scripts/backup-redis.sh
+
+restore-test:
+	@bash docker/backups/restore-postgres-test.sh "$$PG_BACKUP"
+	@bash docker/backups/restore-redis-test.sh "$$REDIS_BACKUP"

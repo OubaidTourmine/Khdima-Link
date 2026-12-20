@@ -10,12 +10,14 @@ services:
         VITE_GOOGLE_CLIENT_ID: "${VITE_GOOGLE_CLIENT_ID:-}"
         VITE_JOBS_API_BASE_URL: "${VITE_JOBS_API_BASE_URL:-}"
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${FRONTEND_PORT:-8080}:443"
+    volumes:
+      - frontend_tls:/etc/nginx/tls
 
   prometheus:
     image: prom/prometheus:v3.7.3
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -321,6 +323,7 @@ services:
       - status_page_data:/data
 
 volumes:
+  frontend_tls:
   rabbitmq_data:
   prometheus_data:
   postgres_data:
