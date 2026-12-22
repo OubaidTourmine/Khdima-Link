@@ -118,7 +118,7 @@ All five members contributed to development. The Product Owner and Technical Lea
 
 We divided work by feature and service. For example, the interview workflow involved a scheduling API, two sets of screens, integration with Hiring and a notification for the candidate. The Product Owner defined the expected outcome, the Project Manager coordinated dependencies and the Technical Lead reviewed how the services exchanged data.
 
-- **GitHub** held the shared repository. We developed on feature branches, reviewed pull requests and combined work on `merged-features`. The [event contracts](docs/events.md) gave producers and consumers a common reference.
+- **GitHub** held the shared repository. We developed on feature branches, reviewed pull requests and combined work on `merged-features`. The [event contracts](micro-services/notification/docs/events.md) gave producers and consumers a common reference.
 - **WhatsApp and Discord** were our channels for team updates, planning discussions, meetings and resolving integration problems.
 - **Docker Compose and Make** gave everyone the same startup and diagnostic commands. We could reproduce a problem on the combined stack and inspect the service responsible for it.
 
@@ -364,4 +364,4 @@ A newly registered recruiter may have no company yet. The frontend checks member
 
 ### AI use
 
-`yel-qori` used AI assistance to inspect frontend requests, troubleshoot API integration and implement the navigation check for recruiters without a company. AI also helped consolidate the team’s contribution notes, check setup instructions, review the 13 planned modules against the subject and source code, and summarize read-only checks of the running services.
+used AI assistance to inspect frontend requests, troubleshoot API integration and implement the navigation check for recruiters without a company. AI also helped consolidate the team’s contribution notes, check setup instructions, review the 13 planned modules against the subject and source code, and summarize read-only checks of the running services.
