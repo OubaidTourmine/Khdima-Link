@@ -17,7 +17,7 @@ export async function lockConversation(tx: Prisma.TransactionClient, conversatio
 
 export function presentMessage({ id, senderId, senderUserId, text, createdAt }: Pick<Message, keyof typeof chatMessageSelect>) {
     const sender = senderUserId ?? senderId;
-    if (sender === null) throw new Error("Message sender is missing");
+    if (sender === null) return { id, senderId: "deleted", text, createdAt };
     return { id, senderId: sender, text, createdAt };
 }
 

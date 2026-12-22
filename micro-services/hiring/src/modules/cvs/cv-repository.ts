@@ -49,6 +49,7 @@ export function softDeleteCandidateCv(id: number, candidateUserId: string) {
 export async function findCvForApplication(
     { cvId, candidateId, candidateUserId }: Pick<Application, "cvId" | "candidateId" | "candidateUserId">,
 ) {
+    if (cvId === null) return null;
     return prisma.cV.findUnique({
         where: { id: cvId, candidateId, candidateUserId },
         select: { id: true, filename: true, sizeBytes: true, storageKey: true },

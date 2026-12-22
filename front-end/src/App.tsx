@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AuthProvider } from './context/AuthProvider';
+import { CandidateCompanyProfile } from './candidate/pages/CandidateCompanyProfile';
 import { NotificationsProvider } from './components/site/NotificationsMenu';
 import { handleInternalLink } from './utils/navigation';
 import { Home } from './pages/Home';
@@ -25,6 +26,7 @@ import { CandidateJobs } from './candidate/pages/CandidateJobs';
 import { CandidateJobDetails } from './candidate/pages/CandidateJobDetails';
 import CandidateJobApply from './candidate/pages/CandidateJobApply';
 import { RecruiterJobs } from './recruiter/pages/RecruiterJobs';
+import { RecruiterProfile } from './recruiter/pages/RecruiterProfile';
 import { RecruiterCompanyWorkspace } from './recruiter/pages/RecruiterCompanyWorkspace';
 import { companyInvitationsPath, createCompanyPath } from './recruiter/pages/RecruiterSetup';
 import { recruiterCompanyEditPath, recruiterCompanyPath, recruiterSetupPath, recruiterTeamPath } from './recruiter/services/recruiterWorkspace';
@@ -34,10 +36,12 @@ import { RecruiterApplicationDetails } from './recruiter/pages/RecruiterApplicat
 
 function App() {
   const [route, setRoute] = useState(window.location.pathname + window.location.search);
+  const [missingCompanyFor, setMissingCompanyFor] = useState<string>();
   const pathName = route.split('?')[0];
 
   useEffect(() => {
-    function updatePath() {
+    function updatePath(event?: PopStateEvent) {
+      setMissingCompanyFor(event?.state?.missingCompanyFor);
       setRoute(window.location.pathname + window.location.search);
     }
 
@@ -57,13 +61,13 @@ function App() {
   return (
     <AuthProvider>
       <NotificationsProvider>
-        <SessionRoutes pathName={pathName} route={route} />
+        <SessionRoutes pathName={pathName} route={route} missingCompanyFor={missingCompanyFor} />
       </NotificationsProvider>
     </AuthProvider>
   );
 }
 
-function SessionRoutes({ pathName, route }: { pathName: string; route: string }) {
+function SessionRoutes({ pathName, route, missingCompanyFor }: { pathName: string; route: string; missingCompanyFor?: string }) {
   if (pathName === '/sign-in')
     return <SignIn />
   // AuthProvider has already tried to restore the HttpOnly cookie on page load.
@@ -124,7 +128,7 @@ function SessionRoutes({ pathName, route }: { pathName: string; route: string })
   if ([recruiterSetupPath, createCompanyPath, companyInvitationsPath, recruiterCompanyPath, recruiterCompanyEditPath, recruiterTeamPath].includes(pathName)) {
     return (
       <ProtectedRoute allowedRole="RECRUITER">
-        <RecruiterCompanyWorkspace path={pathName} />
+        <RecruiterCompanyWorkspace path={pathName} missingCompanyFor={missingCompanyFor} />
       </ProtectedRoute>
     );
   }
@@ -163,6 +167,15 @@ function SessionRoutes({ pathName, route }: { pathName: string; route: string })
     );
   }
 
+  const candidateCompany = pathName.match(/^\/candidate\/companies\/([1-9]\d*)$/);
+  if (candidateCompany) {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <CandidateCompanyProfile key={candidateCompany[1]} companyId={Number(candidateCompany[1])} />
+      </ProtectedRoute>
+    );
+  }
+
   if (pathName === '/candidate/jobs') {
     return (
       <ProtectedRoute allowedRole="CANDIDATE">
@@ -188,7 +201,7 @@ function SessionRoutes({ pathName, route }: { pathName: string; route: string })
   if (pathName === '/recruiter/profile') {
     return (
       <ProtectedRoute allowedRole="RECRUITER">
-        <RecruiterCompanyWorkspace path={recruiterCompanyPath} />
+        <RecruiterProfile />
       </ProtectedRoute>
     );
   }

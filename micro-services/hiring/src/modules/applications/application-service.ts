@@ -1,3 +1,4 @@
+import { publishOutcome } from "../../events/application-outcomes.js";
 import { syncApplicationChat } from "../../clients/communication-client.js";
 import { findCvByIdAndCandidateUserId, findCvForApplication } from "../cvs/cv-repository.js";
 import {
@@ -264,8 +265,10 @@ export async function changeRecruiterApplicationStatus(
     const assignment = status === "SHORTLISTED" && current.recruiterUserId === null ? {
         recruiterUserId, recruiterMembershipId: membership.membershipId, recruiterCompanyId: membership.companyId,
     } : undefined;
-    const application = await updateApplicationStatus(current, status, recruiterUserId, membership.membershipId, assignment);
-    if (!application) throw new AppError(409, "Application changed before it could be updated");
+    const updated = await updateApplicationStatus(current, status, recruiterUserId, membership.membershipId, assignment);
+    if (!updated) throw new AppError(409, "Application changed before it could be updated");
+    const { candidateUserId, jobTitle, companyName, pendingNotificationId, ...application } = updated;
+    if (status !== "INTERVIEW") await publishOutcome(updated, status, pendingNotificationId);
     if (status === "SHORTLISTED") await syncApplicationChat(applicationId);
     if (status === "REJECTED" && current.recruiterUserId) void syncApplicationChat(applicationId);
     return { application };

@@ -16,6 +16,7 @@ async function recruiterLookup(path: string, body?: { email: string } | { userId
         return await fetch(new URL(`/internal/recruiters/${path}`, baseUrl), {
             headers: {
                 Authorization: `Bearer ${credential}`,
+                ...(path === "lookup" ? { "X-Invitation-Lookup": "1" } : {}),
                 ...(body === undefined ? {} : { "Content-Type": "application/json" }),
             },
             ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
@@ -36,15 +37,19 @@ export async function verifyActiveRecruiter(userId: string) {
     throw lookupUnavailable();
 }
 
-export async function resolveActiveRecruiterByEmail(email: string) {
+export async function resolveActiveRecruiterByEmail(email: string, requireVerified = false) {
     const response = await recruiterLookup("lookup", { email });
     if (response.status === 200) {
         const result = await response.json().catch(() => null);
-        if (isIdentityUserId(result?.id)) return result.id.toLowerCase();
+        if (isIdentityUserId(result?.id)) {
+            if (requireVerified && result.emailVerified !== true) return null;
+            return result.id.toLowerCase();
+        }
         throw lookupUnavailable();
     }
     await response.body?.cancel();
     if (response.status === 404) return null;
+    if (response.status === 409) throw new MembershipError(409, "Invitation could not be created");
     if (response.status === 400) throw new MembershipError(400, "Invalid recruiter email");
     throw lookupUnavailable();
 }

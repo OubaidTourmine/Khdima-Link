@@ -10,6 +10,11 @@ datasource db {
 
 enum NotificationType {
   NEW_APPLICATION
+  APPLICATION_SHORTLISTED
+  APPLICATION_ACCEPTED
+  APPLICATION_REJECTED
+  COMPANY_INVITATION_CREATED
+  COMPANY_MEMBER_REMOVED
   INTERVIEW_SCHEDULED
   INTERVIEW_UPDATED
   NEW_MESSAGE
@@ -23,10 +28,18 @@ model Notification {
   body          String
   data          Json?
   readAt        DateTime?
+  sourceUserId  String?
   sourceEventId String
+
+  @@index([sourceUserId])
+  superseded    Boolean          @default(false)
   createdAt     DateTime         @default(now())
 
   @@unique([sourceEventId, userId])
   @@index([userId, createdAt])
   @@index([userId, readAt])
+}
+
+model ErasedAccount {
+  userId String @id @db.Uuid
 }

@@ -10,7 +10,7 @@ import type { SignUpErrors } from '../../utils/validateSignUp';
 import { SignUpRoleSelector } from '../ui/SignUpRoleSelector';
 
 import type { AuthSession, RegisterData } from '../../types/auth';
-import { register, googleLogin } from '../../services/auth';
+import { register, login, googleLogin } from '../../services/auth';
 import { MfaChallengeForm } from './MfaChallengeForm';
 import type { MfaChallenge } from '../../types/mfa';
 import { AuthContext } from '../../context/AuthContext';
@@ -85,6 +85,17 @@ export function SignUpForm({ role }: SignUpFormProps) {
         return;
       }
 
+      if (data.role === 'RECRUITER') {
+        try {
+          const signIn = await login(data.email, data.password, false);
+          if (signIn.status === 200) {
+            setSession(await signIn.json());
+            return;
+          }
+        } catch {
+          // Registration succeeded. The sign-in page can retry starting the session.
+        }
+      }
       navigate('/sign-in', { replace: true });
     } catch {
       setServerError('Something went wrong. Please try again.');

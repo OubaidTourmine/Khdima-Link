@@ -11,6 +11,11 @@ export const CONSUMED_ROUTING_KEYS = [
     ROUTING_KEYS.ApplicationCreated,
     ROUTING_KEYS.InterviewScheduled,
     ROUTING_KEYS.InterviewUpdated,
+    ROUTING_KEYS.ApplicationShortlisted,
+    ROUTING_KEYS.CompanyInvitationCreated,
+    ROUTING_KEYS.CompanyMemberRemoved,
+    ROUTING_KEYS.ApplicationAccepted,
+    ROUTING_KEYS.ApplicationRejected,
     ROUTING_KEYS.MessageSent,
 ] as const;
 
@@ -25,8 +30,6 @@ export async function assertTopology(channel: Channel): Promise<void> {
         durable: true,
         arguments: { "x-dead-letter-exchange": DEAD_LETTER_EXCHANGE },
     });
-    await channel.unbindQueue(NOTIFICATION_QUEUE, EVENT_EXCHANGE, ROUTING_KEYS.ApplicationAccepted);
-    await channel.unbindQueue(NOTIFICATION_QUEUE, EVENT_EXCHANGE, ROUTING_KEYS.ApplicationRejected);
     for (const routingKey of CONSUMED_ROUTING_KEYS) {
         await channel.bindQueue(NOTIFICATION_QUEUE, EVENT_EXCHANGE, routingKey);
     }

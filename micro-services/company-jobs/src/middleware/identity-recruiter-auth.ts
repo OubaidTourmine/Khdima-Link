@@ -5,6 +5,7 @@ import { jwtVerify } from "jose";
 import type { JWTPayload } from "jose";
 
 import { isIdentityUserId } from "../lib/identity-user-id.js";
+import { isCurrentIdentitySession } from "../lib/identity-session.js";
 
 export type RecruiterAuthLocals = { identityUserId: string };
 
@@ -58,6 +59,10 @@ export const requireIdentityRecruiter: RequestHandler<object, unknown, unknown, 
         }
         if (payload.role !== "RECRUITER") {
             res.status(403).json({ error: "Recruiter access is required" });
+            return;
+        }
+        if (!await isCurrentIdentitySession(token, payload.sub, payload.role)) {
+            res.status(401).json({ error: "Unauthorized" });
             return;
         }
 

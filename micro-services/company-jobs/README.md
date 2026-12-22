@@ -94,6 +94,8 @@ The same recruiter token can immediately retrieve the ID from Hiring’s `GET /a
 
 Anyone can read a company profile by its numeric ID. A recruiter with an `OWNER` or `RECRUITER` membership can read their own company profile. Only an `OWNER` can edit it. The service verifies the current ownership again inside the update transaction.
 
+For a recruiter without a company, `GET /api/company-jobs/companies/me` returns `200 OK` with `{"company":null,"membership":null}`. The `Membership-ETag` header is present when the caller has a membership.
+
 ```sh
 curl -i "$COMPANY_JOBS_URL/api/company-jobs/companies/42"
 
@@ -150,7 +152,13 @@ Company & Jobs batches member identities through `POST /internal/recruiters/team
 
 Apply migration `20261215140000_add_company_invitations` with `npx prisma migrate deploy` and regenerate the Company & Jobs Prisma client. Deploy the Identity email lookup alongside Company & Jobs.
 
-An owner invites an existing active recruiter by email. The recruiter must accept using their own access token before joining as a `RECRUITER`. Invitations expire after seven days. A recruiter can receive invitations from multiple companies while they have no membership. Joining a company, creating one, or receiving bootstrap ownership cancels other live invitations and records overdue invitations as expired.
+An owner invites an active recruiter by email. A successful invite queues one in-app notification in the same transaction. A candidate, inactive account, current member or duplicate pending invitation returns `409`.
+
+If Identity has no account for the address, the owner receives `201` with a pending invitation. Only a hash of the normalized email is saved for matching. There is no email delivery or notification until a recruiter with that **verified** email requests `GET /api/company-jobs/invitations/me` before expiry. Company & Jobs checks the address and account ID with Identity, links the invitation and queues its notification once. An unverified password signup alone cannot claim an earlier invitation. The owner can cancel and issue a new invitation directly to an existing active recruiter. Cancelled and expired invitations never resolve.
+
+Deploy the matching Identity lookup, apply `20261220200000_notification_events` and configure `RABBITMQ_URL` for delivery. Invitation and removal notifications use the membership outbox independently of the HTTP delivery flag.
+
+The recruiter must accept using their own access token before joining as a `RECRUITER`. Invitations expire after seven days. A recruiter can receive invitations from multiple companies while they have no membership. Joining a company, creating one, or receiving bootstrap ownership cancels other live invitations and records overdue invitations as expired.
 
 ```sh
 curl -i "$COMPANY_JOBS_URL/api/company-jobs/companies/me/invitations" \

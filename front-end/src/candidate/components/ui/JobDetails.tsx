@@ -31,6 +31,11 @@ export function JobDetails({ job, onApply }: JobDetailsProps) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
                 <span className="font-bold text-on-surface">{job.company}</span>
+                {job.companyId && (
+                  <a className="font-semibold underline underline-offset-4 hover:text-on-surface" href={`/candidate/companies/${job.companyId}`}>
+                    View Company Profile
+                  </a>
+                )}
               </div>
 
               <h1 className="mt-2 text-2xl font-bold tracking-tight sm:mt-3 sm:text-4xl xl:text-5xl">

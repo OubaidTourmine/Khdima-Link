@@ -81,5 +81,6 @@ export async function loginWithFortytwo(profile: FortytwoProfile, rememberMe: bo
     }
 
     if (user.status !== "ACTIVE") return { error: "account_disabled" };
-    return { session: await issueSession(user, undefined, rememberMe) };
+    // A 42 session that has not completed this account's MFA cannot authorize deletion.
+    return { session: await issueSession(user, undefined, rememberMe, user.mfaEnabledAt ? null : new Date()) };
 }

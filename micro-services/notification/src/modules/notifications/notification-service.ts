@@ -4,6 +4,7 @@ import type { NotificationType } from "../../generated/prisma/enums.js";
 import { AppError } from "../../utils/app-error.js";
 import { isUuid } from "../../utils/uuid.js";
 import {
+    clearUserNotifications,
     countUserUnreadNotifications,
     createNotification,
     findOwned,
@@ -22,7 +23,8 @@ export async function createFromEntries(
 
     for (const entry of entries) {
         try {
-            created.push(await createNotification(entry));
+            const row = await createNotification(entry);
+            if (row) created.push(row);
         } catch (error) {
             if (isUniqueConstraintError(error)) {
                 duplicates += 1;
@@ -97,6 +99,10 @@ export async function markAsRead(
         throw new AppError("Notification not found", 404);
     }
     return existing;
+}
+
+export async function clearAll(userId: string, allowedTypes: readonly NotificationType[]) {
+    return { cleared: await clearUserNotifications(userId, allowedTypes) };
 }
 
 export async function markAllAsRead(

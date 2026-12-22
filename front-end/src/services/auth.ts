@@ -29,16 +29,35 @@ export async function register(data: RegisterData) {
     return response;
 }
 
+export async function deleteAccount(accessToken: string) {
+    // Use the session that confirmed deletion. A refresh cannot renew the sign-in timestamp.
+    const response = await apiFetch('/auth/me', accessToken, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+    });
+
+    if (response.status === 204) return;
+    if (response.status === 401 || response.status === 403) {
+        throw new Error('Sign out, then sign in again and delete your account within five minutes.');
+    }
+    if (response.status === 503) {
+        throw new Error('Deletion may still be processing. Check your account again in a few minutes.');
+    }
+    if (response.status === 409) {
+        const body = await response.json().catch(() => null);
+        throw new Error(typeof body?.error === 'string' ? body.error : 'Your account changed. Sign in again before retrying.');
+    }
+    throw new Error('Could not delete your account. Please try again later.');
+}
+
 export async function logout() {
     return fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         signal: AbortSignal.timeout(10_000),
     });
-}
-
-export async function getCurrentUser(accessToken: string) {
-    return apiFetch('/auth/me', accessToken);
 }
 
 export async function googleLogin(

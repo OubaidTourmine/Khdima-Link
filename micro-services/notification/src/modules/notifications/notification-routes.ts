@@ -3,7 +3,7 @@ import { Router } from "express";
 import { requireUser } from "../../middleware/require-user.js";
 import { requireRole, type NotificationRole } from "../../middleware/require-role.js";
 import { AppError } from "../../utils/app-error.js";
-import { listForUser, markAllAsRead, markAsRead, unreadCount } from "./notification-service.js";
+import { clearAll, listForUser, markAllAsRead, markAsRead, unreadCount } from "./notification-service.js";
 import { ROLE_NOTIFICATION_TYPES } from "./notification-types.js";
 
 export function createNotificationRouter(role: NotificationRole) {
@@ -16,6 +16,11 @@ export function createNotificationRouter(role: NotificationRole) {
         const userId = res.locals.userId as string;
         const count = await unreadCount(userId, allowedTypes);
         res.status(200).json({ count });
+    });
+
+    router.post("/clear", async (_req, res) => {
+        const userId = res.locals.userId as string;
+        res.status(200).json(await clearAll(userId, allowedTypes));
     });
 
     router.post("/read-all", async (_req, res) => {

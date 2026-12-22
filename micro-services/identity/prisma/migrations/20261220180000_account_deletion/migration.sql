@@ -1,0 +1,3 @@
+ALTER TYPE "UserStatus" ADD VALUE 'DELETING';
+ALTER TYPE "UserStatus" ADD VALUE 'DELETED';
+ALTER TABLE "RefreshToken" ADD COLUMN "authenticatedAt" TIMESTAMP(3);

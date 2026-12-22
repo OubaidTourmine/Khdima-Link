@@ -23,7 +23,11 @@ export function JobCard({ job }: JobCardProps) {
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-secondary">
-              <span className="wrap-anywhere font-semibold text-on-surface">{job.company}</span>
+              {job.companyId ? (
+                <a href={`/candidate/companies/${job.companyId}`} className="wrap-anywhere font-semibold text-on-surface underline underline-offset-4">
+                  {job.company}
+                </a>
+              ) : <span className="wrap-anywhere font-semibold text-on-surface">{job.company}</span>}
               <span className="inline-flex min-w-0 items-center gap-1">
                 <span aria-hidden="true" className="mr-1 size-1 shrink-0 rounded-full bg-surface-container-highest" />
                 <span aria-hidden="true" className="flex shrink-0">

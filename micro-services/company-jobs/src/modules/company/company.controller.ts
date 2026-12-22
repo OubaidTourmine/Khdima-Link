@@ -14,7 +14,8 @@ export const getCompany: RequestHandler<{ id: string }> = async (request, respon
 export const getMyCompany: RequestHandler<object, unknown, unknown, object, RecruiterAuthLocals> =
     async (_request, response) => {
         const { tag, profile } = await getMyCompanyProfile(response.locals.identityUserId);
-        response.set("Membership-ETag", tag).json(profile);
+        if (tag !== null) response.set("Membership-ETag", tag);
+        response.json(profile);
     };
 
 export const patchMyCompany: RequestHandler<object, unknown, unknown, object, RecruiterAuthLocals> =

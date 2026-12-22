@@ -4,6 +4,7 @@ import { BackLink } from '../../components/ui/BackLink';
 import { RecruiterPageHeading } from '../components/ui/RecruiterPageHeading';
 import { Icon } from '../../components/ui/Icon';
 import { ProfileMenu } from '../../components/site/ProfileMenu';
+import { NotificationsMenu } from '../../components/site/NotificationsMenu';
 import type { AuthUser } from '../../types/auth';
 import { navigate } from '../../utils/navigation';
 import { CompanyField, CompanyInitials, fieldStyle, primaryAction, secondaryAction, workspaceCard, WorkspaceError } from '../components/WorkspaceControls';
@@ -241,6 +242,7 @@ export function RecruiterSetup({ path, ...props }: { path: string } & InviteProp
       <header className="sticky top-0 z-20 flex min-h-16 items-center gap-4 border-b border-outline-variant/30 bg-white px-4 py-3 sm:px-8">
         <Logo compactOnMobile />
         <div className="flex-1 border-l border-outline-variant/50 pl-4 text-sm font-bold">Recruiter Setup</div>
+        <NotificationsMenu />
         <ProfileMenu />
       </header>
       <main className="w-full p-4 sm:p-8">

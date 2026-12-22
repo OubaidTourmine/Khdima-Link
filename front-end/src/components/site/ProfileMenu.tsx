@@ -6,39 +6,6 @@ import { MfaEnrollmentDialog } from './MfaEnrollmentDialog';
 import { MfaManageDialog } from './MfaManageDialog';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
 import { getMfaStatus } from '../../services/mfa';
-import { loadWorkspace, recruiterCompanyPath, workspaceApi } from '../../recruiter/services/recruiterWorkspace';
-
-function CompanyProfileLink({ onClose }: { onClose: () => void }) {
-    const { request } = useAuthenticatedApi(workspaceApi);
-    const [status, setStatus] = useState<'loading' | 'member' | 'unlinked' | 'error'>('loading');
-
-    useEffect(() => {
-        const controller = new AbortController();
-        loadWorkspace(request, recruiterCompanyPath, controller.signal)
-            .then(({ company }) => {
-                if (!controller.signal.aborted) setStatus(company ? 'member' : 'unlinked');
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) setStatus('error');
-            });
-        return () => controller.abort();
-    }, [request]);
-
-    const content = (
-        <>
-            <span aria-hidden="true"><Icon name="business" className="text-[18px]" /></span>
-            Company Profile
-        </>
-    );
-    const style = 'flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-semibold text-secondary';
-    if (status === 'member') {
-        return <a href={recruiterCompanyPath} onClick={onClose} className={style + ' hover:bg-surface focus-visible:bg-surface'}>{content}</a>;
-    }
-    const title = status === 'loading' ? 'Checking company membership...'
-        : status === 'error' ? 'Could not verify membership. Reopen the menu to retry.'
-        : 'Accept an invitation or create a company to view its profile.';
-    return <button type="button" disabled title={title} className={style + ' cursor-not-allowed opacity-60'}>{content}</button>;
-}
 
 type ProfileMenuProps = {
     settings?: boolean;
@@ -107,7 +74,8 @@ export function ProfileMenu({ profileHref, showInitials = false, settings = fals
     if (!auth) throw new Error('ProfileMenu must be inside AuthProvider.');
     const { setSession } = auth;
     const user = auth.session?.user;
-    const resolvedProfileHref = profileHref ?? (user?.role === 'CANDIDATE' ? '/candidate/profile' : undefined);
+    const resolvedProfileHref = profileHref ?? (user?.role === 'CANDIDATE' ? '/candidate/profile'
+        : user?.role === 'RECRUITER' ? '/recruiter/profile' : undefined);
     const initials = showInitials && user
         ? ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '') || user.email?.[0])?.toUpperCase()
         : '';
@@ -191,9 +159,7 @@ export function ProfileMenu({ profileHref, showInitials = false, settings = fals
                                 {mfaStatus === 'enabled' ? 'Disable 2FA' : 'Enable 2FA'}
                             </button>
                         )}
-                        {user?.role === 'RECRUITER' ? (
-                            <CompanyProfileLink key={user.id} onClose={() => setIsOpen(false)} />
-                        ) : resolvedProfileHref ? (
+                        {resolvedProfileHref ? (
                             <a
                                 href={resolvedProfileHref}
                                 onClick={() => setIsOpen(false)}

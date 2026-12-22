@@ -3,14 +3,17 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { Sidebar } from '../../components/site/Sidebar';
 import { Topbar } from '../../components/site/Topbar';
 import { BackLink } from '../../components/ui/BackLink';
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog';
+import { UploadProgress } from '../../components/ui/UploadProgress';
 import { Icon } from '../../components/ui/Icon';
 import { AuthContext } from '../../context/AuthContext';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
 import type { AuthUser } from '../../types/auth';
 import { jsonBody, requireSuccess } from '../../services/apiResponse';
+import { DeleteAccountPanel } from '../../components/site/DeleteAccountPanel';
 import { navigate } from '../../utils/navigation';
 import { candidateNavigationItems } from '../data/navigations';
-import { getSavedCvs, HIRING_BASE_URL, uploadCv } from '../services/applicationService';
+import { deleteCv, getSavedCvs, HIRING_BASE_URL, uploadCv } from '../services/applicationService';
 import type { HiringCv } from '../types/application';
 
 type ProfileDetails = {
@@ -62,7 +65,11 @@ function CandidateCvPanel() {
     const { request } = useAuthenticatedApi(HIRING_BASE_URL);
     const [cvs, setCvs] = useState<HiringCv[]>([]);
     const [loading, setLoading] = useState(true);
-    const [uploading, setUploading] = useState(false);
+    const [progress, setProgress] = useState<number | null>(null);
+    const uploading = progress !== null;
+    const [pendingDelete, setPendingDelete] = useState<HiringCv | null>(null);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
+    const busy = loading || uploading || deletingId !== null;
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
     useEffect(() => {
@@ -84,10 +91,28 @@ function CandidateCvPanel() {
         return () => controller.abort();
     }, [request]);
 
+    async function handleDelete() {
+        if (!pendingDelete || busy) return;
+        const { id } = pendingDelete;
+        setPendingDelete(null);
+        setDeletingId(id);
+        setNotice('');
+        setError('');
+        try {
+            await deleteCv(id, request);
+            setCvs(files => files.filter(cv => cv.id !== id));
+            setNotice('CV deleted.');
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'Could not delete your CV.');
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
-        if (!file || uploading) return;
+        if (!file || busy) return;
 
         setNotice('');
         setError('');
@@ -96,15 +121,15 @@ function CandidateCvPanel() {
             return;
         }
 
-        setUploading(true);
+        setProgress(0);
         try {
-            const cv = await uploadCv(file, request);
+            const cv = await uploadCv(file, request, setProgress);
             setCvs(files => [cv, ...files.filter(saved => saved.id !== cv.id)]);
             setNotice('CV uploaded. You can select it when applying for a job.');
         } catch (cause) {
             setError(cause instanceof Error ? cause.message : 'Could not upload your CV.');
         } finally {
-            setUploading(false);
+            setProgress(null);
         }
     }
 
@@ -115,7 +140,7 @@ function CandidateCvPanel() {
             {loading && <p role="status" className="mt-4 text-sm text-secondary">Loading saved CVs…</p>}
             {!loading && !error && cvs.length === 0 && (
                 <p className="mt-4 rounded-xl border border-dashed border-outline-variant/50 bg-surface-container-low p-5 text-sm text-secondary">
-                    You haven’t uploaded a CV yet.
+                    You have no saved CVs.
                 </p>
             )}
             {cvs.length > 0 && (
@@ -130,20 +155,41 @@ function CandidateCvPanel() {
                                 <p className="mt-0.5 text-xs text-secondary">PDF document · {formatCvSize(cv.sizeBytes)}</p>
                             </div>
                             {cv.isDefault && <span className="rounded-full bg-white px-2 py-1 text-xs font-semibold text-secondary">Default</span>}
+                            <button
+                                type="button"
+                                aria-label={`Delete ${cv.filename}`}
+                                disabled={busy}
+                                onClick={() => setPendingDelete(cv)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg p-2 text-sm font-semibold text-error hover:bg-red-50 disabled:opacity-50"
+                            >
+                                <Icon name="delete" className="text-[20px]" />
+                                <span className="hidden sm:inline">Delete</span>
+                            </button>
                         </li>
                     ))}
                 </ul>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <label className={`${actionClass} focus-within:ring-2 focus-within:ring-primary ${loading || uploading ? 'cursor-wait opacity-60' : 'cursor-pointer'}`}>
+                <label className={`${actionClass} focus-within:ring-2 focus-within:ring-primary ${busy ? 'cursor-wait opacity-60' : 'cursor-pointer'}`}>
                     <span aria-hidden="true"><Icon name="upload_file" className="text-[18px]" /></span>
                     {uploading ? 'Uploading…' : 'Upload CV'}
-                    <input type="file" accept=".pdf,application/pdf" onChange={handleUpload} disabled={loading || uploading} className="sr-only" />
+                    <input type="file" accept=".pdf,application/pdf" onChange={handleUpload} disabled={busy} className="sr-only" />
                 </label>
                 <span className="text-xs text-secondary">PDF up to 5 MB</span>
             </div>
+            {uploading && <UploadProgress label="CV" percent={progress} />}
             {error && <p role="alert" className="mt-3 text-sm text-error">{error}</p>}
-            {notice && <p role="status" className="mt-3 text-sm text-primary">{notice}</p>}
+            {(notice || deletingId !== null) && <p role="status" className="mt-3 text-sm text-primary">{deletingId !== null ? 'Deleting CV…' : notice}</p>}
+            {pendingDelete && (
+                <ConfirmationDialog
+                    title="Delete CV?"
+                    description={`Remove “${pendingDelete.filename}” from your saved CVs? Applications already submitted will keep their copy.`}
+                    confirmLabel="Delete CV"
+                    danger
+                    onCancel={() => setPendingDelete(null)}
+                    onConfirm={handleDelete}
+                />
+            )}
         </section>
     );
 }
@@ -304,7 +350,7 @@ function CandidateProfileContent({ user, editing }: { user: AuthUser; editing: b
                         </section>
                         <CandidateCvPanel />
                     </div>
-
+                    <DeleteAccountPanel />
                 </main>
                 )}
             </div>

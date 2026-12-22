@@ -128,7 +128,7 @@ describe("notification repository role filters", () => {
         expect(seededRows.find((row) => row.id === recruiterId)?.readAt).toBeNull();
         expect(seededRows.find((row) => row.userId === userB)?.readAt).toBeNull();
         expect(prismaMock.notification.count).toHaveBeenCalledWith(expect.objectContaining({
-            where: { userId: userA, type: { in: [...ROLE_NOTIFICATION_TYPES.RECRUITER] }, readAt: null },
+            where: { userId: userA, type: { in: [...ROLE_NOTIFICATION_TYPES.RECRUITER] }, readAt: null, superseded: false },
         }));
     });
 

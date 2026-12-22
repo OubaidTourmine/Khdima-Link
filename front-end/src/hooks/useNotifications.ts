@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { AuthContext } from '../context/AuthContext';
 import { useAuthenticatedApi } from './useAuthenticatedApi';
@@ -14,6 +14,13 @@ type NotificationItem = {
   readAt: string | null;
   data?: Record<string, unknown> | null;
 };
+
+export const NotificationsContext = createContext<ReturnType<typeof useNotifications> | null>(null);
+
+// Depend on the matching ID so badge and read-state changes do not reload pages.
+export function useLatestNotificationId(matches: (item: NotificationItem) => boolean) {
+  return useContext(NotificationsContext)?.items.find(matches)?.id;
+}
 
 type Feed = {
   owner: string;
@@ -39,6 +46,8 @@ export function useNotifications() {
   const [feed, setFeed] = useState<Feed>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
   const version = useRef(0);
 
   const load = useCallback(async (cursor?: string) => {
@@ -84,6 +93,23 @@ export function useNotifications() {
     };
   }, [load, token, endpoint]);
 
+  async function clearAll() {
+    if (!endpoint || !owner || clearing) return;
+    setClearing(true);
+    setClearFailed(false);
+    try {
+      const response = await request(endpoint + '/clear', { method: 'POST' });
+      if (!response.ok) throw new Error();
+      setFeed({ owner, items: [], unreadCount: 0, nextCursor: null });
+      // Reconcile notifications received while the clear request was in flight.
+      await load();
+    } catch {
+      setClearFailed(true);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   async function markAsRead(id: string) {
     if (!endpoint) return;
     try {
@@ -96,6 +122,6 @@ export function useNotifications() {
   }
 
   const active = owner && feed?.owner === owner ? feed : undefined;
-  return { role, items: active?.items ?? [], unreadCount: active?.unreadCount ?? 0,
+  return { role, clearAll, clearing, clearFailed, items: active?.items ?? [], unreadCount: active?.unreadCount ?? 0,
     nextCursor: active?.nextCursor, loading: !!endpoint && (busy || (!active && !error)), error, load, markAsRead };
 }

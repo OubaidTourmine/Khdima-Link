@@ -5,6 +5,9 @@ import { requireIdentityRecruiter } from "../../middleware/identity-recruiter-au
 import { requireInternalService } from "../../middleware/internal-auth.js";
 import { deleteMember, deleteMyMembership, getMembers, getRecruiterCompany, getRecruitingMembership, patchMember } from "./membership-controller.js";
 import { MembershipError } from "./membership-error.js";
+import { removeDeletedAccount } from "./membership-service.js";
+import { parseIdentityUserId } from "./membership-input.js";
+import { requireIdentityDeletionService } from "./require-identity-deletion-service.js";
 
 const handleMembershipError: ErrorRequestHandler = (error, _req, res, next) => {
     if (error instanceof MembershipError) {
@@ -35,4 +38,8 @@ internalMembershipRouter.use(handleMembershipError);
 
 export const internalRecruiterRouter = Router();
 internalRecruiterRouter.get("/:userId/company", requireInternalService, getRecruiterCompany);
+internalRecruiterRouter.delete("/:userId/account-membership", requireIdentityDeletionService, async (req, res) => {
+    await removeDeletedAccount(parseIdentityUserId(req.params.userId));
+    res.status(204).end();
+});
 internalRecruiterRouter.use(handleMembershipError);

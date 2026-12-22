@@ -10,7 +10,15 @@ import { getJobs } from '../services/jobsService';
 
 
 
+const sortOptions = [
+  { label: 'Newest first', sort: 'createdAt', order: 'desc' },
+  { label: 'Oldest first', sort: 'createdAt', order: 'asc' },
+  { label: 'Title A–Z', sort: 'title', order: 'asc' },
+  { label: 'Title Z–A', sort: 'title', order: 'desc' },
+] as const;
+
 export function CandidateJobs() {
+  const [sorting, setSorting] = useState<typeof sortOptions[number]>();
 
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 5;
@@ -39,6 +47,7 @@ export function CandidateJobs() {
         setJobsError(null);
 
         const result = await getJobs({
+          sorting,
           search: searchText,
           location,
           workMode: workMode === 'All'
@@ -74,7 +83,7 @@ export function CandidateJobs() {
     return () => {
       ignore = true;
     };
-  }, [searchText, location, workMode, currentPage, pageSize]);
+  }, [searchText, location, workMode, currentPage, pageSize, sorting]);
 
 
   const workModeOptions: WorkModeFilter[] = [
@@ -89,6 +98,7 @@ export function CandidateJobs() {
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();  // for refreshing page
     setSearchText(keywordInput);
+    setCurrentPage(1);
     setLocation(locationInput);
   }
 
@@ -188,6 +198,26 @@ export function CandidateJobs() {
                 );
               })}
             </div>
+            <label className="relative flex min-h-12 w-full items-center rounded-xl bg-surface-container-low text-sm font-semibold transition-colors hover:bg-surface-container focus-within:ring-2 focus-within:ring-primary sm:w-auto">
+              <span aria-hidden="true" className="pointer-events-none absolute left-3 flex text-secondary">
+                <Icon name="sort" className="text-xl" />
+              </span>
+              <select
+                aria-label="Sort jobs by"
+                value={sorting?.label ?? ''}
+                onChange={event => {
+                  setSorting(sortOptions.find(option => option.label === event.target.value));
+                  setCurrentPage(1);
+                }}
+                className="min-h-12 w-full cursor-pointer appearance-none bg-transparent pr-10 pl-10 outline-none"
+              >
+                <option value="">Sort by</option>
+                {sortOptions.map(({ label }) => <option key={label}>{label}</option>)}
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute right-3 flex text-secondary">
+                <Icon name="expand_more" className="text-xl" />
+              </span>
+            </label>
           </div>
 
           {isLoading ? (

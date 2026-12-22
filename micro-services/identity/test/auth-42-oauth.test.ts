@@ -329,6 +329,12 @@ test("RULE 3 creates a candidate, profile, OAuth account, and refresh cookie wit
         where: { tokenHash: hashToken(cookieValue(refreshCookie, "refresh_token")) },
     });
     assert.equal(session.rememberMe, true);
+    assert(session.authenticatedAt);
+    const refreshed = await post("/auth/refresh", {}, `refresh_token=${cookieValue(refreshCookie, "refresh_token")}`);
+    assert.equal(refreshed.status, 200);
+    const { verifyAccessToken } = await import("../src/modules/auth/tokens");
+    const claims = await verifyAccessToken((await refreshed.json()).accessToken);
+    assert.equal(claims.auth_time, Math.floor(session.authenticatedAt.getTime() / 1000));
     assert.equal(begun.state.length, 64);
 
     const passwordLogin = await post("/auth/login", { email: user.email, password: PASSWORD });
@@ -450,4 +456,99 @@ test("missing OAuth configuration returns 503 on both routes while the service r
 
     const healthy = await get("/health");
     assert.equal(healthy.status, 200);
+});
+
+test("deleted Google and 42 identities can register fresh accounts while old cleanup is pending", async () => {
+    const { exportJWK, generateKeyPair, SignJWT } = await import("jose");
+    const { signAccessToken } = await import("../src/modules/auth/tokens");
+    const google = await generateKeyPair("RS256");
+    const key = { ...await exportJWK(google.publicKey), kid: "fixture", alg: "RS256" };
+    const fetchReal = globalThis.fetch;
+    const prior = { jobs: process.env.JOBS_SERVICE_URL, token: process.env.IDENTITY_RECRUITER_LOOKUP_TOKEN };
+    process.env.JOBS_SERVICE_URL = "http://company-cleanup.test";
+    process.env.IDENTITY_RECRUITER_LOOKUP_TOKEN = "disposable-service-token";
+    const requests: string[] = [];
+    let outage = true;
+    globalThis.fetch = async (input, init) => {
+        const url = new URL(String(input));
+        if (url.hostname === "www.googleapis.com") return Response.json({ keys: [key] });
+        if (init?.method === "DELETE" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
+            requests.push(url.pathname);
+            return new Response(null, { status: outage && url.hostname === "notification" ? 503 : 204 });
+        }
+        return fetchReal(input, init);
+    };
+    try {
+        for (const provider of ["GOOGLE", "FORTYTWO"] as const) {
+            const email = `erasure-${randomUUID()}@example.com`;
+            const providerId = provider === "GOOGLE" ? randomUUID() : String(Date.now());
+            const login = async () => {
+                if (provider === "GOOGLE") {
+                    const idToken = await new SignJWT({ email, email_verified: true, given_name: "Test", family_name: "User" })
+                        .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+                        .setSubject(providerId).setIssuer("https://accounts.google.com")
+                        .setAudience(env.GOOGLE_CLIENT_ID!).setExpirationTime("5m").sign(google.privateKey);
+                    return fetchReal(baseUrl + "/auth/google", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ idToken, role: "CANDIDATE" }),
+                    });
+                }
+                const { response } = await completeOAuth({
+                    id: providerId, login: "erasure", email, firstName: "Test", lastName: "User", imageLink: null,
+                });
+                assert.equal(response.status, 302);
+                return fetchReal(baseUrl + "/auth/refresh", {
+                    method: "POST",
+                    headers: { Cookie: allSetCookies(response).find(cookie => cookie.startsWith("refresh_token="))!.split(";")[0]! },
+                });
+            };
+            const first = await login();
+            assert.equal(first.status, 200);
+            const old = await first.json();
+            ownedUserIds.add(old.user.id);
+            await prisma.candidateProfile.upsert({ where: { userId: old.user.id }, create: { userId: old.user.id, summary: "Erase" }, update: { summary: "Erase" } });
+            await prisma.mfaChallenge.create({ data: { userId: old.user.id, tokenHash: randomUUID(), expiresAt: new Date() } });
+            await prisma.mfaRecoveryCode.create({ data: { userId: old.user.id, codeHash: randomUUID() } });
+            const erase = (token = old.accessToken) => fetchReal(baseUrl + "/auth/me", {
+                method: "DELETE", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ confirm: "DELETE" }),
+            });
+            const staleToken = await signAccessToken(old.user, new Date(Date.now() - 6 * 60_000));
+            assert.equal((await erase(staleToken)).status, 403);
+            outage = true;
+            assert.equal((await erase()).status, 503);
+            assert.equal((await prisma.accountErasure.findUniqueOrThrow({ where: { userId: old.user.id } })).pending, true);
+            for (const count of [
+                prisma.user.count({ where: { id: old.user.id } }),
+                prisma.candidateProfile.count({ where: { userId: old.user.id } }),
+                prisma.oAuthAccount.count({ where: { userId: old.user.id } }),
+                prisma.refreshToken.count({ where: { userId: old.user.id } }),
+                prisma.mfaChallenge.count({ where: { userId: old.user.id } }),
+                prisma.mfaRecoveryCode.count({ where: { userId: old.user.id } }),
+            ]) assert.equal(await count, 0);
+            const second = await login();
+            assert.equal(second.status, 200);
+            const fresh = await second.json();
+            ownedUserIds.add(fresh.user.id);
+            assert.notEqual(fresh.user.id, old.user.id);
+            outage = false;
+            requests.length = 0;
+            const retried = await erase();
+            assert.equal(retried.status, 204);
+            assert.equal(retried.headers.has("set-cookie"), false);
+            assert.equal(requests.length, 4);
+            assert(requests.every(path => path.endsWith("/" + old.user.id)
+                || path === `/internal/recruiters/${old.user.id}/account-membership`));
+            assert.equal((await prisma.accountErasure.findUniqueOrThrow({ where: { userId: old.user.id } })).pending, false);
+            assert.equal(await prisma.oAuthAccount.count({ where: { userId: fresh.user.id, provider, providerUserId: providerId } }), 1);
+            assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: fresh.user.id } })).status, "ACTIVE");
+        }
+    } finally {
+        globalThis.fetch = fetchReal;
+        if (prior.jobs === undefined) delete process.env.JOBS_SERVICE_URL;
+        else process.env.JOBS_SERVICE_URL = prior.jobs;
+        if (prior.token === undefined) delete process.env.IDENTITY_RECRUITER_LOOKUP_TOKEN;
+        else process.env.IDENTITY_RECRUITER_LOOKUP_TOKEN = prior.token;
+        await prisma.accountErasure.deleteMany({ where: { userId: { in: [...ownedUserIds] } } });
+    }
 });

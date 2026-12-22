@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { jwtVerify } from "jose";
 import type { JWTPayload } from "jose";
 import { AppError } from "../utils/app-error.js";
+import { isCurrentIdentitySession } from "../lib/identity-session.js";
 
 const identityIssuer = "hireflow-identity";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,6 +59,7 @@ export function createIdentityVerifier(encodedKey = process.env.JWT_PUBLIC_KEY_B
             unauthorized(res);
         }
         if (payload.role !== role) throw new AppError(403, "Forbidden");
+        if (!await isCurrentIdentitySession(token, payload.sub, role)) unauthorized(res);
 
         return payload.sub;
     };

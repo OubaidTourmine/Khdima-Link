@@ -64,6 +64,23 @@ export function attachChatSocket(
 
     io.on("connection", (socket) => {
         const actor = socket.data.actor;
+        const credential = socket.handshake.auth.token ?? socket.handshake.auth.credential;
+        const verifySocket = async () => {
+            const current = await authenticateChatActor(credential);
+            return current?.userId === actor.userId && current.role === actor.role;
+        };
+        const timer = setInterval(() => {
+            void verifySocket().then(valid => { if (!valid) socket.disconnect(true); });
+        }, 5000);
+        timer.unref();
+        socket.once("disconnect", () => clearInterval(timer));
+
+        socket.use((_packet, next) => {
+            void verifySocket().then(valid => {
+                if (valid) next();
+                else socket.disconnect(true);
+            });
+        });
 
         // 2. Join an authorized conversation
         socket.on("conversation:join", async (data, ack) => {
@@ -143,7 +160,9 @@ export function attachChatSocket(
             if (current && hasMatchingParticipants(conversation, current) && canAccessChat(actor, current, "SEND")) {
                 const event = { ...receipt, applicationId, senderId: message.senderId, text: message.text };
                 for (const recipient of recipients) {
-                    if (recipient.rooms.has(room) && canAccessChat(recipient.data.actor, current, "READ")) {
+                    const auth = recipient.handshake.auth;
+                    if (recipient.rooms.has(room) && canAccessChat(recipient.data.actor, current, "READ") &&
+                        await authenticateChatActor(auth.token ?? auth.credential)) {
                         recipient.emit("chat:message", event);
                     }
                 }

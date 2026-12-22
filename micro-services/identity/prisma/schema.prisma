@@ -16,6 +16,8 @@ enum Role {
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  DELETING
+  DELETED
 }
 
 enum OAuthProvider {
@@ -45,6 +47,15 @@ model User {
   mfaRecoveryCodes MfaRecoveryCode[]
   mfaChallenges    MfaChallenge[]
   candidateProfile CandidateProfile?
+  recruiterProfile RecruiterProfile?
+}
+
+model RecruiterProfile {
+  userId            String  @id
+  professionalTitle String?
+  phone             String?
+  location          String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model CandidateProfile {
@@ -77,6 +88,7 @@ model RefreshToken {
   tokenHash String    @unique
   familyId  String
   rememberMe Boolean  @default(false)
+  authenticatedAt DateTime?
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
@@ -107,4 +119,12 @@ model MfaChallenge {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+model AccountErasure {
+  userId String @id
+  pending Boolean @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@index([pending, updatedAt])
 }

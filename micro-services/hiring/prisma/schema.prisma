@@ -43,7 +43,7 @@ model Interview {
   format          InterviewFormat
   meetingUrl      String?
   location        String?
-  scheduledBy     String
+  scheduledBy     String?
   completedAt     DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -68,6 +68,7 @@ enum AssignmentAction {
 }
 
 model Application {
+  candidateErased Boolean @default(false)
     id              Int               @id @default(autoincrement())
     candidateId     Int?
     candidateUserId String?           @db.Uuid
@@ -79,7 +80,7 @@ model Application {
     assignmentVersion Int @default(0)
     chatHandoffPending Boolean @default(false)
     jobId           Int
-    cvId            Int
+    cvId            Int?
     applicationNote String?           @db.VarChar(2000)
     status          ApplicationStatus @default(UNDER_REVIEW)
     jobTitle        String?
@@ -89,7 +90,7 @@ model Application {
     createdAt       DateTime          @default(now())
     updatedAt       DateTime          @updatedAt
 
-    cv CV @relation(fields: [cvId], references: [id], onDelete: Restrict)
+    cv CV? @relation(fields: [cvId], references: [id], onDelete: Restrict)
 
     candidateName      String?
     candidateAvatarUrl String?
@@ -135,6 +136,7 @@ model AssignmentBindingCutover {
 }
 
 model ApplicationStatusHistory {
+    pendingNotificationId String? @db.Uuid
     id            Int               @id @default(autoincrement())
     applicationId Int
     fromStatus    ApplicationStatus?
@@ -161,4 +163,15 @@ model CV {
 
   @@index([candidateId])
   applications Application[]
+}
+
+model ErasedAccount {
+  userId String @id @db.Uuid
+}
+
+model ErasedCvFile {
+  storageKey String @id
+  userId String @db.Uuid
+
+  @@index([userId])
 }

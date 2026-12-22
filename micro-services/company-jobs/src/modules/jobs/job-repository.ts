@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma, type Job } from "../../generated/prisma/client.js";
 import { WorkMode } from "../../generated/prisma/enums.js";
 import { JobStatus } from "../../generated/prisma/enums.js";
 import type { CreateJobInput } from "./job-validation.js";
@@ -84,20 +84,34 @@ export async function findCompanyJobsPage(
     }, { isolationLevel: "RepeatableRead" });
 }
 
-export function findPublishedJobsPage(skip: number, limit: number, search: string, location: string, workMode?: WorkMode) {
-    const where: Prisma.JobWhereInput = {
-        title: { contains: search, mode: "insensitive" },
-        location: { contains: location, mode: "insensitive" },
-        workMode,
-        status: JobStatus.PUBLISHED,
-        company: { deletedAt: null },
-    };
+export type PublishedJobsSort = {
+    field: "createdAt" | "title";
+    order: ListJobsQuery["order"];
+};
+
+type PublishedJob = Pick<Job, "id" | "title" | "description" | "location" | "workMode" |
+    "skills" | "requirements" | "responsibilities"> & { companyName: string };
+
+export function findPublishedJobsPage(
+    skip: number, limit: number, search: string, location: string,
+    workMode?: WorkMode, sort?: PublishedJobsSort,
+) {
+    const filteredJobs = Prisma.sql`FROM "Job" j JOIN "Company" c ON c.id = j."companyId"
+        WHERE j.status = 'PUBLISHED' AND c."deletedAt" IS NULL
+          AND j.title ILIKE ${"%" + search + "%"} AND j.location ILIKE ${"%" + location + "%"}
+          ${workMode ? Prisma.sql`AND j."workMode" = ${workMode}::"WorkMode"` : Prisma.empty}`;
+    let ordering = Prisma.sql`j.id ASC`;
+    if (sort) {
+        const field = sort.field === "title" ? Prisma.sql`lower(j.title)` : Prisma.sql`j."createdAt"`;
+        const direction = sort.order === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        ordering = Prisma.sql`${field} ${direction}, j.id ASC`;
+    }
     return prisma.$transaction([
-        prisma.job.count({ where }),
-        prisma.job.findMany({
-            where, skip, take: limit, orderBy: { id: "asc" },
-            include: { company: { select: { name: true } } },
-        }),
+        prisma.$queryRaw<{ total: bigint }[]>`SELECT count(*) AS total ${filteredJobs}`,
+        prisma.$queryRaw<PublishedJob[]>`
+            SELECT j.id, j.title, j.description, j.location, j."workMode", c.name AS "companyName",
+                   j.skills, j.requirements, j.responsibilities
+            ${filteredJobs} ORDER BY ${ordering} LIMIT ${limit} OFFSET ${skip}`,
     ], { isolationLevel: "RepeatableRead" });
 }
 

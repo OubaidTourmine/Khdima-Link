@@ -29,7 +29,7 @@ export async function handleRawMessage(
     msg: ConsumeMessage,
     dependencies: MessageHandlerDependencies = defaultDependencies,
 ): Promise<void> {
-    if (!CONSUMED_ROUTING_KEYS.includes(msg.fields.routingKey as (typeof CONSUMED_ROUTING_KEYS)[number])) {
+    if (msg.fields.routingKey !== NOTIFICATION_QUEUE && !CONSUMED_ROUTING_KEYS.includes(msg.fields.routingKey as (typeof CONSUMED_ROUTING_KEYS)[number])) {
         console.warn("[notification-service] acknowledging unhandled RabbitMQ routing key:", msg.fields.routingKey);
         channel.ack(msg);
         return;

@@ -1,10 +1,15 @@
-import { createContext, useContext, useId, type ReactNode } from 'react';
-import { useNotifications } from '../../hooks/useNotifications';
+import { useContext, useId, type ReactNode } from 'react';
+import { NotificationsContext, useNotifications } from '../../hooks/useNotifications';
 import { navigate } from '../../utils/navigation';
-import { notificationPath } from '../../utils/notificationPath';
+import { notificationKind, notificationPath } from '../../utils/notificationPath';
 import { Icon } from '../ui/Icon';
 
 const icons: Record<string, string> = {
+  APPLICATION_SHORTLISTED: 'playlist_add_check',
+  APPLICATION_ACCEPTED: 'check_circle',
+  APPLICATION_REJECTED: 'cancel',
+  COMPANY_INVITATION_CREATED: 'mail',
+  COMPANY_MEMBER_REMOVED: 'person_remove',
   NEW_APPLICATION: 'description',
   NEW_MESSAGE: 'chat_bubble_outline',
   INTERVIEW_SCHEDULED: 'event_available',
@@ -19,8 +24,6 @@ function timeAgo(date: string) {
   return Math.floor(minutes / 1440) + 'd ago';
 }
 
-const NotificationsContext = createContext<ReturnType<typeof useNotifications> | null>(null);
-
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const notifications = useNotifications();
   return <NotificationsContext value={notifications}>{children}</NotificationsContext>;
@@ -31,7 +34,7 @@ export function NotificationsMenu({ outlined = false }: { outlined?: boolean }) 
   const notifications = useContext(NotificationsContext);
   if (!notifications) throw new Error('NotificationsMenu needs NotificationsProvider.');
 
-  const { items, unreadCount, markAsRead, error, loading, load, nextCursor } = notifications;
+  const { items, unreadCount, markAsRead, error, loading, load, nextCursor, clearAll, clearing } = notifications;
 
   return (
     <>
@@ -88,7 +91,7 @@ export function NotificationsMenu({ outlined = false }: { outlined?: boolean }) 
               className="flex w-full items-start gap-3 px-4 py-3 text-left text-[13px] transition-colors hover:bg-surface"
             >
               <span aria-hidden="true" className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-container-low">
-                <Icon name={icons[item.type] ?? 'notifications'} className="text-[18px]" />
+                <Icon name={icons[notificationKind(item.type)] ?? 'notifications'} className="text-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
@@ -110,17 +113,33 @@ export function NotificationsMenu({ outlined = false }: { outlined?: boolean }) 
               {error} <button type="button" className="font-semibold underline" onClick={() => load()}>Retry</button>
             </p>
           )}
-          {!loading && nextCursor && (
+          {!loading && !clearing && nextCursor && (
             <button type="button" className="w-full p-3 text-sm font-semibold hover:bg-surface" onClick={() => load(nextCursor)}>Load more</button>
           )}
           {!loading && !error && items.length === 0 && (
             <div className="px-5 py-6 text-center text-[#606a7b]">
               <Icon name="notifications_none" className="text-[20px]" />
               <p className="text-[13px] font-semibold text-[#10131a]">No notifications yet</p>
-              <p className="text-xs">Your interview and message updates will appear here.</p>
+              <p className="text-xs">New updates will appear here.</p>
             </div>
           )}
         </div>
+        {items.length > 0 && (
+          <div className="sticky bottom-0 border-t border-surface-container bg-white px-4 py-3">
+            {notifications.clearFailed && (
+              <p role="alert" className="mb-2 text-center text-xs text-red-700">Could not clear notifications. Please try again.</p>
+            )}
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={clearAll}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-surface-container-low px-4 py-2.5 text-[13px] font-semibold transition-colors hover:bg-primary-container disabled:opacity-60"
+            >
+              <Icon name="clear_all" className="text-[18px]" />
+              {clearing ? 'Clearing...' : 'Clear notifications'}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

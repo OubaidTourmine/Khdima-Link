@@ -1,10 +1,7 @@
+import { publishOutcome } from "../../events/application-outcomes.js";
 import { AppError } from "../../utils/app-error.js";
 import { findDisplayNames, findJobSummaries } from "../../clients/metadata-client.js";
 import {
-  APPLICATION_ACCEPTED_EVENT_TYPE,
-  APPLICATION_ACCEPTED_ROUTING_KEY,
-  APPLICATION_REJECTED_EVENT_TYPE,
-  APPLICATION_REJECTED_ROUTING_KEY,
   INTERVIEW_SCHEDULED_EVENT_TYPE,
   INTERVIEW_SCHEDULED_ROUTING_KEY,
   INTERVIEW_UPDATED_EVENT_TYPE,
@@ -324,13 +321,6 @@ export async function decideInterview(
     decidedAt: new Date(),
   });
   if (decision === "REJECTED") void syncApplicationChat(updatedApp.id);
-  const eventType = decision === "ACCEPTED" ? APPLICATION_ACCEPTED_EVENT_TYPE : APPLICATION_REJECTED_EVENT_TYPE;
-  const routingKey = decision === "ACCEPTED" ? APPLICATION_ACCEPTED_ROUTING_KEY : APPLICATION_REJECTED_ROUTING_KEY;
-  if (updatedApp.candidateUserId) await publishBestEffort(routingKey, buildDomainEvent(eventType, {
-    applicationId: String(updatedApp.id),
-    jobTitle: updatedApp.jobTitle ?? "Job",
-    companyName: updatedApp.companyName ?? "Company",
-    candidateUserId: updatedApp.candidateUserId,
-  }));
+  await publishOutcome(updatedApp, decision, updatedApp.pendingNotificationId);
   return toRecruiterApplicationInterviewDetailDto(updatedApp);
 }

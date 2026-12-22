@@ -8,6 +8,7 @@ import type {
 } from '../types/job';
 
 export interface GetJobsFilters {
+  sorting?: { sort: 'createdAt' | 'title'; order: 'asc' | 'desc' };
   search?: string;
   location?: string;
   workMode?: WorkMode;
@@ -42,6 +43,10 @@ export async function getJobs( filters: GetJobsFilters = {}, ): Promise<Paginate
         'workMode',
         mapWorkModeToApi(filters.workMode),
     );
+    }
+    if (filters.sorting) {
+      params.set('sort', filters.sorting.sort);
+      params.set('order', filters.sorting.order);
     }
     const response = await fetch( `${API_BASE_URL}/api/company-jobs/jobs?${params.toString()}`, );
 
@@ -112,6 +117,7 @@ function mapApiJob(apiJob: ApiJob): Job {
     title: apiJob.title,
     description: apiJob.description,
     company: apiJob.companyName,
+    companyId: apiJob.companyId,
     city: apiJob.location,
     workMode: mapWorkMode(apiJob.workMode),
     skills: apiJob.skills ?? [],

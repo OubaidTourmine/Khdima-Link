@@ -181,6 +181,9 @@ afterEach(async () => {
         });
         await company.$transaction([
             company.membershipOutbox.deleteMany({ where: { membershipId: { in: departures.map(row => row.membershipId) } } }),
+            ...companyIds.map(companyId => company.membershipOutbox.deleteMany({
+                where: { membershipId: null, payload: { path: ["companyId"], equals: String(companyId) } },
+            })),
             company.membershipDeparture.deleteMany({ where: { companyId: { in: companyIds } } }),
             company.job.deleteMany({ where: { companyId: { in: companyIds } } }),
             company.company.deleteMany({ where: { id: { in: companyIds } } }),
@@ -424,11 +427,13 @@ test("authenticated profile lookup returns only the verified recruiter's role an
     ]) {
         const response = await request(companyUrl, myCompanyPath, token);
         assert.equal(response.status, 200);
+        assert.ok(response.headers.get("Membership-ETag"));
         assert.deepEqual(await response.json(), { company: profile, membership: { role } });
     }
     const missing = await request(companyUrl, `${myCompanyPath}?companyId=${profile.id}&identityUserId=${owner.id}`, nonmember.token);
-    assert.equal(missing.status, 404);
-    assert.deepEqual(await missing.json(), { error: "Company membership not found" });
+    assert.equal(missing.status, 200);
+    assert.equal(missing.headers.get("Membership-ETag"), null);
+    assert.deepEqual(await missing.json(), { company: null, membership: null });
     await expectStatus(401, companyUrl, myCompanyPath);
     await expectStatus(403, companyUrl, myCompanyPath, candidate.token);
 });
@@ -804,7 +809,7 @@ test("the team management workflow keeps the member table private and applies me
     await expectStatus(200, companyUrl, memberPath, lead.token, "PATCH", { role: "RECRUITER" }, headers(memberTag));
     assert.equal((await list(lead)).get(lead.id)?.isProtected, true);
     await expectStatus(204, companyUrl, memberPath, lead.token, "DELETE", undefined, headers(memberTag));
-    await expectStatus(404, companyUrl, myCompanyPath, member.token);
+    await expectStatus(200, companyUrl, myCompanyPath, member.token);
     await expectStatus(404, companyUrl, lookupPath(id, member.id), serviceToken);
 
     await add(id, member, "RECRUITER", lead);
@@ -907,6 +912,27 @@ test("creation and listing expose only invitation metadata until the intended re
     await expectStatus(409, companyUrl, invitationAction(invitation.id, "accept"), recruiter.token, "PATCH");
 });
 
+test("a pending email invitation resolves once after Identity verifies the address", async () => {
+    const id = await ownedCompany();
+    const email = `${randomUUID()}@example.test`;
+    const pending = await invite(email);
+    const eventCount = () => company.membershipOutbox.count({
+        where: { eventType: "CompanyInvitationCreated", payload: { path: ["invitationId"], equals: pending.id } },
+    });
+    assert.equal(await eventCount(), 0);
+    const account = await register("RECRUITER");
+    await identity.user.update({ where: { id: account.id }, data: { email } });
+    const list = async () => (await request(companyUrl, invitationsPath + "/me", account.token)).json();
+    assert.deepEqual(await list(), { invitations: [] });
+    assert.equal(await eventCount(), 0);
+    await identity.user.update({ where: { id: account.id }, data: { emailVerifiedAt: new Date() } });
+    await Promise.all([list(), list()]);
+    assert.deepEqual(await list(), { invitations: [pending] });
+    assert.equal(await eventCount(), 1);
+    await expectStatus(200, companyUrl, invitationAction(pending.id, "accept"), account.token, "PATCH");
+    assert.equal((await company.companyMember.findUniqueOrThrow({ where: { identityUserId: account.id } })).companyId, id);
+});
+
 test("unavailable recipients and duplicates return the same generic conflict, including concurrent requests", async () => {
     const id = await ownedCompany();
     const duplicate = await Promise.all([1, 2].map(() =>
@@ -919,7 +945,7 @@ test("unavailable recipients and duplicates return the same generic conflict, in
     await assert.rejects(company.companyInvitation.create({ data: {
         companyId: id, recruiterUserId: recruiter.id, invitedByUserId: owner.id, expiresAt: new Date(invitation.expiresAt),
     } }), { code: "P2002" });
-    for (const email of [candidate.email, suspended.email, owner.email, `${randomUUID()}@example.test`]) {
+    for (const email of [candidate.email, suspended.email, owner.email]) {
         const result = await request(companyUrl, companyInvitationsPath, owner.token, "POST", { email });
         assert.equal(result.status, 409);
         assert.deepEqual(await result.json(), conflict);
@@ -1349,7 +1375,7 @@ test("the last owner can delete the company and former members can onboard again
     await expectStatus(404, companyUrl, myCompanyPath, owner.token, "DELETE", undefined, headers());
 
     for (const account of [owner, recruiter]) {
-        await expectStatus(404, companyUrl, myCompanyPath, account.token);
+        await expectStatus(200, companyUrl, myCompanyPath, account.token);
         await expectStatus(404, companyUrl, membersPath(id), account.token);
         await expectStatus(404, companyUrl, companyInvitationsPath, account.token);
         await expectStatus(404, companyUrl, companyLookupPath(account.id), serviceToken);
@@ -1423,7 +1449,7 @@ test("voluntary departure records one event, keeps Identity, and allows joining 
     assert.deepEqual(event.payload, { ...departure, departedAt: departure.departedAt.toISOString() });
     assert.equal(event.deliveredAt, null);
     assert.equal(await identity.user.count({ where: { id: recruiter.id } }), 1);
-    await expectStatus(404, companyUrl, myCompanyPath, recruiter.token);
+    await expectStatus(200, companyUrl, myCompanyPath, recruiter.token);
     await add(second, recruiter, "RECRUITER", nonmember);
     const current = await company.companyMember.findUniqueOrThrow({ where: { identityUserId: recruiter.id } });
     assert.notEqual(current.membershipId, original.membershipId);
@@ -1468,6 +1494,11 @@ test("outbox failure rolls back membership removal, company deletion and invitat
             CREATE TRIGGER reject_test_departure_outbox BEFORE INSERT ON "MembershipOutbox"
             FOR EACH ROW EXECUTE FUNCTION reject_test_departure_outbox()
         `;
+        const before = await company.membershipOutbox.count();
+        await expectStatus(500, companyUrl, membersPath(id) + "/" + recruiter.id, owner.token, "DELETE");
+        await expectStatus(500, companyUrl, companyInvitationsPath, owner.token, "POST", { email: (await register("RECRUITER")).email });
+        assert.equal(await company.companyInvitation.count({ where: { companyId: id } }), 2);
+        assert.equal(await company.membershipOutbox.count(), before);
         const failed = await leave(recruiter, tag);
         assert.equal(failed.status, 500);
         await failed.body?.cancel();

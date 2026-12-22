@@ -6,6 +6,7 @@ import { jwtVerify } from "jose";
 import { isIdentityUserId } from "../chat-access-policy.js";
 import type { ChatActor } from "../chat-access-policy.js";
 import { resolveMockActor } from "../development-context-provider.js";
+import { isCurrentIdentitySession } from "../lib/identity-session.js";
 
 function readIdentityKey(encoded: string | undefined) {
     if (!encoded) return undefined;
@@ -41,6 +42,7 @@ export async function authenticateChatActor(credential: unknown): Promise<ChatAc
             !Number.isSafeInteger(iat)) {
             return undefined;
         }
+        if (!await isCurrentIdentitySession(credential, sub, role)) return undefined;
         return { userId: sub.toLowerCase(), role, expiresAt: exp };
     } catch {
         return undefined;

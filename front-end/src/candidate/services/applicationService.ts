@@ -7,7 +7,7 @@ import type {
     HiringCv,
 } from '../types/application';
 
-import type { AuthenticatedRequest } from '../../services/apiClient';
+import type { ApiOptions, AuthenticatedRequest } from '../../services/apiClient';
 
 export const HIRING_BASE_URL = (import.meta.env.VITE_HIRING_BASE_URL ?? '/micro-services/hiring').replace(/\/+$/, '');
 
@@ -20,7 +20,7 @@ export class HiringRequestError extends Error {
   }
 }
 
-async function hiringRequest(path: string, request: AuthenticatedRequest, init?: RequestInit) {
+async function hiringRequest(path: string, request: AuthenticatedRequest, init?: ApiOptions) {
   const response = await request(path, init);
 
   if (!response.ok) {
@@ -40,10 +40,14 @@ export async function getSavedCvs(request: AuthenticatedRequest, signal: AbortSi
   return cvs;
 }
 
-export async function uploadCv(file: File, request: AuthenticatedRequest): Promise<HiringCv> {
+export async function deleteCv(id: number, request: AuthenticatedRequest): Promise<void> {
+  await hiringRequest(`/api/cvs/${id}`, request, { method: 'DELETE' });
+}
+
+export async function uploadCv(file: File, request: AuthenticatedRequest, onUploadProgress: (percent: number) => void): Promise<HiringCv> {
   const body = new FormData();
   body.append('file', file);
-  const response = await hiringRequest('/api/cvs', request, { method: 'POST', body });
+  const response = await hiringRequest('/api/cvs', request, { method: 'POST', body, onUploadProgress });
   return response.json();
 }
 
@@ -53,6 +57,17 @@ export async function submitApplication(application: ApplicationData, request: A
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(application),
   });
+}
+
+export async function hasAppliedToJob(
+  jobId: number,
+  request: AuthenticatedRequest,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const response = await hiringRequest('/api/applications/me', request, { signal });
+  const body: { applications?: unknown } = await response.json();
+  if (!Array.isArray(body?.applications)) throw new Error('Hiring returned an invalid application list.');
+  return body.applications.some((application: { jobId?: unknown }) => application.jobId === jobId);
 }
 
 const statusLabels = {

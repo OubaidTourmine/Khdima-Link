@@ -17,6 +17,7 @@ export interface ApiJob {
   location: string;
   workMode: ApiWorkMode;
   companyName: string;
+  companyId?: number;
   skills?: string[];
   requirements?: string[];
   responsibilities?: string[];
@@ -26,6 +27,7 @@ export interface Job {
   id: number;
   title: string;
   company: string;
+  companyId?: number;
   city: string;
   skills: string[];
   description: string;

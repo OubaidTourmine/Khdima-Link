@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { connect } from "amqplib";
 import type { ChannelModel, ConfirmChannel } from "amqplib";
 import { EVENT_EXCHANGE } from "./event-contracts.js";
@@ -5,6 +6,7 @@ import { EVENT_EXCHANGE } from "./event-contracts.js";
 let connection: ChannelModel | null = null;
 let channel: ConfirmChannel | null = null;
 let connecting: Promise<ConfirmChannel> | null = null;
+const returned = new Set<string>();
 let missingUrlWarningLogged = false;
 
 function resetPublisher(expectedConnection?: ChannelModel): void {
@@ -37,6 +39,7 @@ async function getConfirmChannel(url: string): Promise<ConfirmChannel> {
         await activeChannel.close().catch(() => undefined);
         throw new Error("RabbitMQ connection closed while opening a channel");
       }
+      activeChannel.on("return", message => returned.add(message.properties.messageId));
       channel = activeChannel;
       activeChannel.on("error", (error) => {
         console.error("RabbitMQ channel error:", error);
@@ -58,29 +61,33 @@ async function getConfirmChannel(url: string): Promise<ConfirmChannel> {
   }
 }
 
-export async function publishDomainEvent(routingKey: string, event: unknown): Promise<void> {
+export async function publishDomainEvent(routingKey: string, event: unknown): Promise<boolean> {
   const url = process.env.RABBITMQ_URL?.trim();
   if (!url) {
     if (!missingUrlWarningLogged) {
       missingUrlWarningLogged = true;
       console.warn("RABBITMQ_URL is not configured; domain events will not be published");
     }
-    return;
+    return false;
   }
 
+  const messageId = randomUUID();
   try {
     const activeChannel = await getConfirmChannel(url);
     activeChannel.publish(
       EVENT_EXCHANGE,
       routingKey,
       Buffer.from(JSON.stringify(event)),
-      { persistent: true, contentType: "application/json" },
+      { persistent: true, contentType: "application/json", messageId, mandatory: true },
     );
     await activeChannel.waitForConfirms();
+    return !returned.has(messageId);
   } catch (error) {
     console.error("Failed to publish HireFlow domain event:", error);
     resetPublisher();
-    // A transactional outbox would guarantee at-least-once delivery during broker outages.
+    return false;
+  } finally {
+    returned.delete(messageId);
   }
 }
 

@@ -4,6 +4,7 @@ import { jwtVerify } from "jose";
 
 import { getEnv } from "../config/env.js";
 import { isUuid } from "../utils/uuid.js";
+import { isCurrentIdentitySession } from "./identity-session.js";
 
 const issuer = "hireflow-identity";
 let publicKey: KeyObject | null = null;
@@ -46,6 +47,9 @@ export async function verifyAccessToken(token: string): Promise<{ userId: string
     const role = payload.role === "CANDIDATE" || payload.role === "RECRUITER"
         ? payload.role
         : undefined;
+    if (!await isCurrentIdentitySession(token, payload.sub, String(payload.role ?? ""))) {
+        throw new Error("Inactive or invalid account");
+    }
 
     return { userId: payload.sub, ...(role ? { role } : {}) };
 }

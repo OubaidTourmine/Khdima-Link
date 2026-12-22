@@ -28,7 +28,7 @@ export async function requireOpenMemberships(db: Prisma.TransactionClient, ...id
 
 export function recordAssignment(
     db: Prisma.TransactionClient, applicationId: number, version: number, action: AssignmentAction,
-    actorUserId: string, previous: Assignment, next: Assignment,
+    actorUserId: string | null, previous: Assignment, next: Assignment,
 ) {
     return db.applicationAssignmentHistory.create({ data: {
         applicationId, version, action, actorUserId,
@@ -38,19 +38,42 @@ export function recordAssignment(
 }
 
 export async function applyMembershipEnded({ id, payload }: MembershipEnded) {
-    const { membershipId, companyId, identityUserId, actorUserId } = payload;
+    const { membershipId, companyId, identityUserId, actorUserId, ...details } = payload;
+    const anonymous = "00000000-0000-4000-8000-000000000000";
     return prisma.$transaction(async db => {
+        const ids = [...new Set([identityUserId, actorUserId])].sort();
         await lockAssignmentMemberships(db, id, membershipId);
+        for (const userId of ids) {
+            await db.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId}, 717))`;
+        }
+        const deleted = await db.erasedAccount.findMany({ where: { userId: { in: ids } } });
+        const erased = (userId: string) => userId === anonymous || deleted.some(row => row.userId === userId);
+        const storedPayload = {
+            membershipId, companyId, ...details,
+            ...(!erased(identityUserId) && { identityUserId }),
+            ...(!erased(actorUserId) && { actorUserId }),
+        };
         const existing = await db.endedMembership.findFirst({
             where: { OR: [{ eventId: id }, { membershipId }] },
         });
         if (existing) {
-            if (existing.eventId === id && existing.membershipId === membershipId && isDeepStrictEqual(existing.payload, payload)) return;
+            if (existing.eventId === id && existing.membershipId === membershipId && isDeepStrictEqual(existing.payload, storedPayload)) return;
+            if (existing.eventId === id && existing.membershipId === membershipId &&
+                existing.payload && typeof existing.payload === "object" && !Array.isArray(existing.payload)) {
+                const { identityUserId: previousUser, actorUserId: previousActor, ...previousDetails } = existing.payload;
+                const { identityUserId: nextUser, actorUserId: nextActor, ...nextDetails } = storedPayload;
+                if (isDeepStrictEqual(previousDetails, nextDetails) &&
+                    (previousUser === nextUser || nextUser === undefined) &&
+                    (previousActor === nextActor || nextActor === undefined)) {
+                    await db.endedMembership.update({ where: { membershipId }, data: { payload: storedPayload } });
+                    return;
+                }
+            }
             throw new AppError(409, "Conflicting membership event");
         }
-        await db.endedMembership.create({ data: { eventId: id, membershipId, payload } });
+        await db.endedMembership.create({ data: { eventId: id, membershipId, payload: storedPayload } });
         const current = await db.application.findMany({
-            where: { recruiterMembershipId: membershipId, recruiterCompanyId: companyId, recruiterUserId: identityUserId },
+            where: { recruiterMembershipId: membershipId, recruiterCompanyId: companyId, ...(!erased(identityUserId) && { recruiterUserId: identityUserId }) },
             select: { id: true, status: true, recruiterUserId: true, recruiterMembershipId: true },
         });
         const cleared = { recruiterUserId: null, recruiterMembershipId: null };
@@ -62,7 +85,8 @@ export async function applyMembershipEnded({ id, payload }: MembershipEnded) {
                 data: { ...cleared, assignmentState, assignmentVersion: { increment: 1 } },
                 select: { assignmentVersion: true },
             });
-            await recordAssignment(db, application.id, updated.assignmentVersion, "MEMBERSHIP_ENDED", actorUserId, application, cleared);
+            await recordAssignment(db, application.id, updated.assignmentVersion, "MEMBERSHIP_ENDED", erased(actorUserId) ? null : actorUserId,
+                erased(identityUserId) ? { ...application, recruiterUserId: null } : application, cleared);
         }
     });
 }

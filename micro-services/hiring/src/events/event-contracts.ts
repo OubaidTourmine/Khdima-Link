@@ -5,12 +5,14 @@ export const EVENT_EXCHANGE = "hireflow.events" as const;
 export const APPLICATION_CREATED_ROUTING_KEY = "application.created" as const;
 export const INTERVIEW_SCHEDULED_ROUTING_KEY = "interview.scheduled" as const;
 export const INTERVIEW_UPDATED_ROUTING_KEY = "interview.updated" as const;
+export const APPLICATION_SHORTLISTED_ROUTING_KEY = "application.shortlisted" as const;
 export const APPLICATION_ACCEPTED_ROUTING_KEY = "application.accepted" as const;
 export const APPLICATION_REJECTED_ROUTING_KEY = "application.rejected" as const;
 
 export const APPLICATION_CREATED_EVENT_TYPE = "ApplicationCreated" as const;
 export const INTERVIEW_SCHEDULED_EVENT_TYPE = "InterviewScheduled" as const;
 export const INTERVIEW_UPDATED_EVENT_TYPE = "InterviewUpdated" as const;
+export const APPLICATION_SHORTLISTED_EVENT_TYPE = "ApplicationShortlisted" as const;
 export const APPLICATION_ACCEPTED_EVENT_TYPE = "ApplicationAccepted" as const;
 export const APPLICATION_REJECTED_EVENT_TYPE = "ApplicationRejected" as const;
 
@@ -45,6 +47,7 @@ export type DomainEventType =
   | typeof APPLICATION_CREATED_EVENT_TYPE
   | typeof INTERVIEW_SCHEDULED_EVENT_TYPE
   | typeof INTERVIEW_UPDATED_EVENT_TYPE
+  | typeof APPLICATION_SHORTLISTED_EVENT_TYPE
   | typeof APPLICATION_ACCEPTED_EVENT_TYPE
   | typeof APPLICATION_REJECTED_EVENT_TYPE;
 

@@ -98,6 +98,112 @@ Requires `Authorization: Bearer <access-token>`. Returns `{ "user": { "id", "fir
 
 Both admin endpoints require a valid bearer token belonging to an active `ADMIN` user. `GET /auth/admin/users?limit=50&offset=0` returns a page of user records and the total count. `PATCH /auth/admin/users/:id` accepts either or both of `{ "role": "CANDIDATE" | "RECRUITER" | "ADMIN", "status": "ACTIVE" | "SUSPENDED" }`. Invalid changes return 400, unknown users return 404, and the service prevents removing or suspending the last active administrator. Suspending a user revokes their refresh tokens, and access checks also reject suspended users immediately.
 
+### Recruiter personal profile
+
+Use `GET /micro-services/identity/recruiters/me` and `PATCH /micro-services/identity/recruiters/me` through the gateway. Direct requests to Identity use `/recruiters/me`. Both methods require a bearer access token for an active recruiter. Recruiters can edit their personal profile before joining a company.
+
+```bash
+BASE_URL=https://your-khdimalink-host
+TOKEN='<recruiter-access-token>'
+curl -sS "$BASE_URL/micro-services/identity/recruiters/me" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -sS -X PATCH "$BASE_URL/micro-services/identity/recruiters/me" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"displayName":"Amina Example","professionalTitle":"Talent Lead","phone":"+212 6 12 34 56 78","location":"Rabat"}'
+```
+
+Both requests return `200 OK` with the current profile. After the example PATCH, the response is:
+
+```json
+{
+  "profile": {
+    "displayName": "Amina Example",
+    "professionalTitle": "Talent Lead",
+    "email": "amina@example.com",
+    "phone": "+212 6 12 34 56 78",
+    "location": "Rabat"
+  }
+}
+```
+
+Unset optional fields return `null`. PATCH requires at least one editable field. Omitted fields keep their existing values. To clear the title, phone, or location, send an empty string. A changed display name must include a first and last name and follow the candidate profile name convention. Email comes from the login account and is read-only. Invalid input and unexpected fields, including email, user IDs, roles, or company membership, return `400`. Missing or invalid authentication returns `401`. An authenticated user without the recruiter role receives `403`.
+
+Apply the Identity migration with `npm run db:deploy`. To run the HTTP profile tests, set `IDENTITY_TEST_DATABASE_URL` to a migrated disposable PostgreSQL database whose name contains `test` and run `node --import tsx --test test/candidate-profile.test.ts`.
+
+Verification against disposable PostgreSQL passed all seven profile tests, including both recruiter tests.
+
+### Delete my account
+
+Candidates and recruiters can delete their own account through the Identity API. Through Nginx, send `DELETE /micro-services/identity/auth/me` with a bearer access token, `Content-Type: application/json` and the exact body `{"confirm":"DELETE"}`. Direct Identity clients use `DELETE /auth/me`. Identity derives the account ID from the verified token.
+
+Sign in through password, Google, or 42 within five minutes of starting deletion. Complete the existing second-factor challenge when the sign-in flow requires it. The authentication timestamp comes from sign-in, and rotating a refresh token preserves that timestamp. A 42 session for an MFA-enabled account must use another linked sign-in method to authorize deletion.
+
+#### Test from a terminal
+
+Start the disposable Compose project below and use a test candidate or recruiter account. Take the `accessToken` from a fresh sign-in response. For password accounts, `POST /micro-services/identity/auth/login` accepts `email` and `password`. If login returns `202`, complete `POST /micro-services/identity/auth/mfa/challenge` with the challenge token and authenticator or recovery code to obtain the access token.
+
+Run this in Bash within five minutes of signing in. The local Nginx setup uses a self-signed certificate. Use `--insecure` only on this disposable local stack.
+
+```bash
+identity_url='https://127.0.0.1:18443/micro-services/identity'
+read -r -s -p 'Disposable account access token: ' access_token
+printf '\n'
+
+curl --insecure --silent --show-error --include --request DELETE \
+  --header "Authorization: Bearer $access_token" \
+  --header 'Content-Type: application/json' \
+  --data '{"confirm":"DELETE"}' \
+  "$identity_url/auth/me"
+
+curl --insecure --silent --show-error --include \
+  --header "Authorization: Bearer $access_token" \
+  "$identity_url/auth/me"
+
+unset access_token identity_url
+```
+
+Expect `204 No Content` from the DELETE and `401 Unauthorized` from the following GET. A recruiter who is the last owner of an active company receives `409` and can still access the account.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | Deletion completed. The old refresh cookie is invalid. An unexpired token for the old UUID can repeat the confirmed request and receive `204`. |
+| `400` | Confirmation is missing, invalid or includes extra fields. |
+| `401` | Bearer token is missing, invalid or expired, or the account is suspended or unknown. |
+| `403` | Sign-in is too old, lacks eligible fresh proof, or the role cannot self-delete. |
+| `409` | The recruiter is the last owner of an active company. Transfer ownership or delete the company first. A concurrent account change can also require a new sign-in and retry. |
+| `503` | A required cleanup service is unavailable. If deletion started, access stays blocked while Identity retries in the background. |
+
+Company & Jobs checks ownership under the company lock before Identity erases the account. Once that check succeeds, Identity deletes the account and releases the email and provider identifiers in the same transaction that saves a cleanup record keyed by the old UUID. The same email or Google or 42 account can then sign up for a fresh UUID, even while another service is still retrying. A retry never looks up an email or provider identity. Deletion responses leave browser cookies alone so that a delayed response cannot clear a new account’s cookie.
+
+| Service | Erased | Retained |
+| --- | --- | --- |
+| Identity | User row, email, display name, profile, password hash, provider links, email verification timestamp, MFA secrets, recovery codes, challenges and refresh sessions | Old UUID and cleanup status. Identity has no separate password-reset or verification token tables. |
+| Company & Jobs | Memberships and invitations addressed to the account. The account UUID is removed from invitations it sent, departure history and queued events. | Companies, jobs and their business contact fields, invitations addressed to others, and departure records keyed by membership UUID. Unlinked invitations are company records addressed to an email and expire under the existing invitation rules. |
+| Hiring | CV metadata and saved PDFs, candidate name, avatar and application note, deleted participant and actor IDs, and meeting details on interviews scheduled by that user | Application and status records, interview scheduling history, job and company references, and other users’ assignments. A removed CV leaves a null reference. |
+| Communication | Deleted participant IDs, their read cursor, and the content and sender ID of messages they authored | Conversation and message IDs, timestamps, other users’ messages, and a generic placeholder for erased messages. Existing chat authorization still applies. |
+| Notification | The user’s inbox, candidate UUIDs and identifying text on affected alerts sent to others | Other users’ alerts with generic text and their application or conversation reference. Older message alerts lacked a sender UUID, so their stored body is made generic during migration. |
+
+Hiring records PDF storage keys before removing CV rows and clears those keys after unlinking the files. The cleanup endpoints serialize with writes that reference a user and retain UUIDs to block stale writes and broker redelivery. Apply migration `20261221100000_account_erasure` in Identity, Hiring, Communication and Notification. Identity migrates previously deleted users into the retry queue. Configure the existing `IDENTITY_RECRUITER_LOOKUP_TOKEN` on all five services and `JOBS_SERVICE_URL` in Identity. Identity uses the internal Docker service names for cleanup unless `HIRING_SERVICE_URL`, `COMMUNICATION_SERVICE_URL`, or `NOTIFICATION_SERVICE_URL` is set in its environment.
+
+Old access and refresh tokens lose access once deletion starts. Chat and notification sockets recheck Identity before delivery and periodically, normally disconnecting within five seconds plus the check timeout. The cleanup covers the live databases and CV upload volume. Backup copies, historical logs, external downloads and untraceable filesystem orphans remain subject to their own retention rules. Free text authored by other users is retained.
+
+#### Run the integration test
+
+From the repository root, start the services with a configured `.env` and a separate Compose project. The `frontend` service supplies Nginx for the manual HTTPS check. The script checks that the Communication database is named `khdimalink_communication_test`.
+
+```sh
+FRONTEND_PORT=18443 IDENTITY_DB=khdimalink_identity_test COMPANY_DB=khdimalink_company_jobs_test \
+HIRING_DB=khdimalink_hiring_test COMMUNICATION_DB=khdimalink_communication_test \
+NOTIFICATION_DB=khdimalink_notification_test GOOGLE_CLIENT_ID=local-test \
+docker compose -p khdimalink-delete-api-only-test -f compose.yaml up -d --build --wait \
+  identity company-jobs hiring communication notification frontend
+
+docker compose -p khdimalink-delete-api-only-test -f compose.yaml exec -T communication \
+  node --input-type=module < scripts/test-account-deletion.mjs
+```
+
 ### Two-factor authentication (TOTP)
 
 Set `TOTP_ENCRYPTION_KEY_B64` to a private base64-encoded 32-byte key before using MFA. Generate one with `openssl rand -base64 32`; keep it in the ignored environment file or secret manager and back it up securely. Losing or changing this key makes enrolled TOTP secrets unreadable. Apply the database migration with `npm run db:deploy`.

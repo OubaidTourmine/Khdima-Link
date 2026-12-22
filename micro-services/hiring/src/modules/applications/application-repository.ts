@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import type { Application } from "../../generated/prisma/client.js";
 import type { ApplicationStatus } from "../../generated/prisma/enums.js";
@@ -97,7 +98,10 @@ export async function updateApplicationStatus(
                 assignmentVersion: current.assignmentVersion,
             },
             data: { status, ...assignment, assignmentState: nextState, ...(assignmentChanged && { assignmentVersion: { increment: 1 } }) },
-            select: { id: true, candidateId: true, jobId: true, status: true, recruiterId: true, recruiterUserId: true },
+            select: {
+                id: true, candidateId: true, jobId: true, status: true, recruiterId: true, recruiterUserId: true,
+                candidateUserId: true, jobTitle: true, companyName: true,
+            },
         });
 
         if (!updated) return undefined;
@@ -106,15 +110,16 @@ export async function updateApplicationStatus(
             await recordAssignment(tx, current.id, current.assignmentVersion + 1, assignment ? "SHORTLISTED" : "CLOSED",
                 actorUserId, current, assignment ?? current);
         }
+        const pendingNotificationId = updated.candidateUserId && status !== "INTERVIEW" ? randomUUID() : null;
         await tx.applicationStatusHistory.create({
             data: {
-                applicationId: updated.id,
+                pendingNotificationId, applicationId: updated.id,
                 fromStatus: current.status,
                 toStatus: updated.status,
                 changedBy: actorUserId,
             },
         });
-        return updated;
+        return { ...updated, pendingNotificationId };
     });
 }
 

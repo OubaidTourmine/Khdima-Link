@@ -125,13 +125,15 @@ describe("RabbitMQ event handler", () => {
         expect(channel.ack).not.toHaveBeenCalled();
     });
 
-    it("acks accepted and rejected application events without creating notifications", async () => {
+    it("creates candidate notifications for application outcomes and queue retries", async () => {
         for (const [type, routingKey] of [
+            ["ApplicationShortlisted", "application.shortlisted"],
+            ["ApplicationAccepted", NOTIFICATION_QUEUE],
             ["ApplicationAccepted", APPLICATION_ACCEPTED_ROUTING_KEY],
             ["ApplicationRejected", APPLICATION_REJECTED_ROUTING_KEY],
         ] as const) {
             const channel = makeChannel();
-            const create = vi.fn();
+            const create = vi.fn(async () => ({ created: [], duplicates: 0 }));
             const outcomeEvent = {
                 ...event,
                 type,
@@ -146,7 +148,7 @@ describe("RabbitMQ event handler", () => {
             await handleRawMessage(channel, msg, defaultDeps(create));
             expect(channel.ack).toHaveBeenCalledWith(msg);
             expect(channel.nack).not.toHaveBeenCalled();
-            expect(create).not.toHaveBeenCalled();
+            expect(create).toHaveBeenCalledWith([expect.objectContaining({ userId: event.payload.candidateUserId })]);
         }
     });
 
@@ -237,10 +239,12 @@ describe("RabbitMQ event handler", () => {
         expect(channel.nack).not.toHaveBeenCalled();
     });
 
-    it("declares the four active bindings and explicitly unbinds accepted and rejected", async () => {
-        expect(CONSUMED_ROUTING_KEYS).toEqual([
+    it("binds the existing and new notification topics", async () => {
+        expect(CONSUMED_ROUTING_KEYS).toEqual(expect.arrayContaining([
             "application.created", "interview.scheduled", "interview.updated", "message.sent",
-        ]);
+            "application.shortlisted", "application.accepted", "application.rejected",
+            "company.invitation.created", "company.member.removed",
+        ]));
         const channel = {
             assertExchange: vi.fn(async () => undefined),
             assertQueue: vi.fn(async () => undefined),
@@ -248,9 +252,9 @@ describe("RabbitMQ event handler", () => {
             unbindQueue: vi.fn(async (_queue: string, _exchange: string, _routingKey: string) => undefined),
         };
         await assertTopology(channel as never);
-        expect(channel.unbindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, APPLICATION_ACCEPTED_ROUTING_KEY);
-        expect(channel.unbindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, APPLICATION_REJECTED_ROUTING_KEY);
-        expect(channel.bindQueue.mock.calls.filter(([queue]) => queue === NOTIFICATION_QUEUE)).toHaveLength(4);
+        for (const key of CONSUMED_ROUTING_KEYS) {
+            expect(channel.bindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, key);
+        }
         expect(channel.bindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, INTERVIEW_UPDATED_ROUTING_KEY);
     });
 });

@@ -1,3 +1,4 @@
+import { eraseAccount } from "./lib/account-erasure.js";
 import  express  from "express";
 import cvSrouter from "./modules/cvs/cv-routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -8,6 +9,8 @@ import { membershipEventRouter } from "./modules/applications/membership-event-r
 const app = express()
 
 app.use(express.json())
+
+app.delete("/internal/account-erasure/:userId", eraseAccount);
 
 app.get("/health", (_request, response) => {
     response.json({ status: "ok", service: "hiring" });

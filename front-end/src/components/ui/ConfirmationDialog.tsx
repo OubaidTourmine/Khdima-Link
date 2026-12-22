@@ -43,7 +43,7 @@ export function ConfirmationDialog({
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${danger ? 'bg-red-100 text-red-700' : 'bg-primary-container'}`}>
                         <Icon name={danger ? 'close' : 'check_circle'} />
                     </span>
-                    <div>
+                    <div className="min-w-0 wrap-anywhere">
                         <h2 id={titleId} className="text-lg font-bold">{title}</h2>
                         <p id={descriptionId} className="mt-2 text-sm leading-relaxed text-secondary">{description}</p>
                     </div>

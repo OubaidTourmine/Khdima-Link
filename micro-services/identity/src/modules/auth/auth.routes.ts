@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from "../../middleware/requireAuth";
 import { registerSchema, loginSchema, googleLoginSchema, googleLinkSchema, adminUserUpdateSchema, mfaCodeSchema, mfaChallengeSchema, mfaEnrollmentSchema } from "./auth.schemas";
 import * as controller from "./auth.controller";
 import * as oauthController from "./oauth.controller";
+import { deleteMyAccount } from "./account-deletion";
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.post("/mfa/recovery-codes/regenerate", requireAuth, validate(mfaCodeSchem
 router.post("/refresh", controller.refresh);
 router.post("/logout", controller.logout);
 router.get("/me", requireAuth, controller.me);
+router.delete("/me", deleteMyAccount);
 router.get("/admin/users", requireAuth, requireRole("ADMIN"), controller.adminUsers);
 router.patch("/admin/users/:id", requireAuth, requireRole("ADMIN"), validate(adminUserUpdateSchema), controller.adminUpdateUser);
 

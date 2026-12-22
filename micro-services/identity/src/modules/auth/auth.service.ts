@@ -174,20 +174,21 @@ export async function issueSession(
     },
     familyId: string = crypto.randomUUID(),
     rememberMe = false,
+    authenticatedAt: Date | null = new Date(),
 ) {
     const refreshToken = generateRefreshToken();
     const { expiresAt } = getSessionOptions(rememberMe);
-    await prisma.refreshToken.create({
-        data: {
-            userId: user.id,
-            tokenHash: hashToken(refreshToken),
-            familyId,
-            rememberMe,
-            expiresAt,
-        },
+    await prisma.$transaction(async db => {
+        const [current] = await db.$queryRaw<{ status: string }[]>`
+            SELECT status FROM "User" WHERE id = ${user.id} FOR UPDATE
+        `;
+        if (current?.status !== "ACTIVE") throw new HttpError(401, "Inactive or invalid account");
+        await db.refreshToken.create({
+            data: { userId: user.id, tokenHash: hashToken(refreshToken), familyId, rememberMe, expiresAt, authenticatedAt },
+        });
     });
     return {
-        accessToken: await signAccessToken(user),
+        accessToken: await signAccessToken(user, authenticatedAt),
         refreshToken,
         rememberMe,
         user: publicUser(user),
@@ -263,7 +264,7 @@ export async function refresh(rawToken: string) {
         throw new HttpError(401, "Invalid refresh token");
     }
 
-    return issueSession(row.user, row.familyId, row.rememberMe);
+    return issueSession(row.user, row.familyId, row.rememberMe, row.authenticatedAt);
 }
 
 export async function logout(rawToken: string) {
@@ -295,17 +296,21 @@ export async function listUsers(limit: number, offset: number) {
 export async function updateUser(userId: string, input: AdminUserUpdateInput) {
     const current = await prisma.user.findUnique({ where: { id: userId } });
     if (!current) throw new HttpError(404, "User not found");
+    if (current.status === "DELETING" || current.status === "DELETED") {
+        throw new HttpError(409, "Account deletion has started");
+    }
     const willLoseAdminAccess = current.role === "ADMIN" && current.status === "ACTIVE"
         && (input.role !== undefined && input.role !== "ADMIN" || input.status === "SUSPENDED");
     if (willLoseAdminAccess) {
         const activeAdmins = await prisma.user.count({ where: { role: "ADMIN", status: "ACTIVE" } });
         if (activeAdmins <= 1) throw new HttpError(409, "Cannot remove or suspend the last active administrator");
     }
-    const user = await prisma.user.update({
-        where: { id: userId },
+    const [user] = await prisma.user.updateManyAndReturn({
+        where: { id: userId, status: { in: ["ACTIVE", "SUSPENDED"] } },
         data: input,
         select: { id: true, email: true, role: true, status: true, emailVerifiedAt: true, createdAt: true },
     });
+    if (!user) throw new HttpError(409, "Account deletion has started");
     if (user.status === "SUSPENDED") {
         await prisma.refreshToken.updateMany({
             where: { userId, revokedAt: null },

@@ -128,6 +128,16 @@ async function depart(companyId: number, actorId: string, targetId: string, expe
         if (membershipTag(current.membershipId) !== expectedTag) throw new MembershipError(412, "Membership has changed");
         await requireAnotherOwner(companyId, current.role, db);
         await endCompanyMemberships([current], actorId, db);
+        if (ownerRemoval && actorId !== current.identityUserId) {
+            const company = await db.company.findUniqueOrThrow({ where: { id: current.companyId }, select: { name: true } });
+            await db.membershipOutbox.create({ data: {
+                eventType: "CompanyMemberRemoved", createdAt: new Date(),
+                payload: {
+                    companyId: String(current.companyId), companyName: company.name,
+                    membershipId: current.membershipId, recruiterUserId: current.identityUserId,
+                },
+            } });
+        }
     });
 }
 
@@ -140,6 +150,39 @@ export async function removeMember(companyId: number, actorId: string, targetId:
 export async function leaveCompany(actorId: string, expectedTag: string) {
     const observed = await findRecruiterMembership(actorId);
     if (observed) await depart(observed.companyId, actorId, actorId, expectedTag, false);
+}
+
+export function removeDeletedAccount(identityUserId: string) {
+    return withRecruiterMembershipLock(identityUserId, async db => {
+        const observed = await findRecruiterMembership(identityUserId, db);
+        if (observed && await lockCompanyMembership(observed.companyId, db)) {
+            const current = await findCompanyMembership(observed.companyId, identityUserId, db);
+            if (current) {
+                if (current.role === "OWNER" && await countCompanyMembers(current.companyId, db, "OWNER") === 1) {
+                    throw new MembershipError(409, "Transfer ownership or delete the company before deleting your account.");
+                }
+                await endCompanyMemberships([current], identityUserId, db);
+            }
+        }
+        // Keep departure delivery keyed by membership UUID. The account fields carry
+        // a shared anonymous UUID after deletion, never another user's identifier.
+        const anonymous = "00000000-0000-4000-8000-000000000000";
+        await db.companyInvitation.deleteMany({ where: { recruiterUserId: identityUserId } });
+        await db.companyInvitation.updateMany({ where: { invitedByUserId: identityUserId }, data: { invitedByUserId: anonymous } });
+        await db.membershipDeparture.updateMany({ where: { identityUserId }, data: { identityUserId: anonymous } });
+        await db.membershipDeparture.updateMany({ where: { actorUserId: identityUserId }, data: { actorUserId: anonymous } });
+        await db.membershipOutbox.deleteMany({
+            where: { eventType: { not: "MembershipEnded" }, payload: { path: ["recruiterUserId"], equals: identityUserId } },
+        });
+        await db.$executeRaw`UPDATE "MembershipOutbox" SET payload =
+            (CASE WHEN payload->>'identityUserId' = ${identityUserId}
+              THEN jsonb_set(payload, '{identityUserId}', to_jsonb(${anonymous}::text)) ELSE payload END)
+            || (CASE WHEN payload->>'actorUserId' = ${identityUserId}
+              THEN jsonb_build_object('actorUserId', ${anonymous}::text) ELSE '{}'::jsonb END)
+            WHERE "eventType" = 'MembershipEnded'
+              AND (payload->>'identityUserId' = ${identityUserId} OR payload->>'actorUserId' = ${identityUserId})`;
+        await db.deletedAccount.upsert({ where: { identityUserId }, create: { identityUserId }, update: {} });
+    });
 }
 
 export async function resolveRecruitingMembership(companyId: number, identityUserId: string) {

@@ -22,6 +22,10 @@ export function updateCandidateProfile(
     profileFields: { professionalTitle?: string | null; phone?: string | null; location?: string | null; summary?: string | null },
 ) {
     return prisma.$transaction(async (tx) => {
+        const [account] = await tx.$queryRaw<{ status: string }[]>`
+            SELECT status FROM "User" WHERE id = ${userId} FOR UPDATE
+        `;
+        if (account?.status !== "ACTIVE") throw new HttpError(401, "Inactive or invalid account");
         const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, firstName: true, lastName: true } });
         if (!user) return null;
 

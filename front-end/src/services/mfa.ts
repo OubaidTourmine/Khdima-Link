@@ -29,8 +29,7 @@ export async function getMfaStatus(request: AuthenticatedRequest) {
 // A wrong password or code also returns 401. Never auto-retry these submissions.
 export async function enrollMfa(accessToken: string, proof: EnrollmentProof) {
     const response = await apiFetch('/auth/mfa/enroll', accessToken, jsonPost(proof));
-    const { secret } = await readResponse<MfaEnrollment>(response);
-    return { secret };
+    return readResponse<MfaEnrollment>(response);
 }
 
 // Activate MFA

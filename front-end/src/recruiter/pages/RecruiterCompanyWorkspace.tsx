@@ -13,10 +13,12 @@ import { useWorkspaceAction } from '../hooks/useWorkspaceAction';
 import { CompanyProfile, EditCompanyProfile } from '../components/CompanyProfile';
 import { recruiterNavigationItems } from '../data/navigations';
 import {
-  loadWorkspace, workspaceApi, recruiterCompanyEditPath, recruiterCompanyPath, recruiterSetupPath, recruiterTeamPath,
+  loadWorkspace, redirectToRecruiterSetup, workspaceApi, recruiterCompanyEditPath, recruiterCompanyPath, recruiterSetupPath, recruiterTeamPath,
 } from '../services/recruiterWorkspace';
 import type { CompanyRole, Company, Member, Invitation } from '../services/recruiterWorkspace';
-import { RecruiterSetup } from './RecruiterSetup';
+import { useLatestNotificationId } from '../../hooks/useNotifications';
+import { notificationKind } from '../../utils/notificationPath';
+import { companyInvitationsPath, RecruiterSetup } from './RecruiterSetup';
 
 type Workspace = Awaited<ReturnType<typeof loadWorkspace>>;
 
@@ -70,7 +72,7 @@ function TeamManagement({ company, members, pending, reload, canManage }: {
     void run(async () => {
       if (action.type === 'invite') {
         await requireSuccess(await request('/companies/me/invitations', jsonBody('POST', { email: fields.get('email') })));
-        setNotice('Invitation added. The recruiter can find it in Company Invitations.');
+        setNotice('Invitation saved. Recruiters can review it in Company Invitations. New accounts must verify their email first.');
       } else if (action.type === 'role') {
         const role = fields.get('role');
         if (role !== 'OWNER' && role !== 'RECRUITER') throw new Error('Choose a team role.');
@@ -181,13 +183,21 @@ function TeamManagement({ company, members, pending, reload, canManage }: {
   );
 }
 
-export function RecruiterCompanyWorkspace({ path }: { path: string }) {
+export function RecruiterCompanyWorkspace({ path, missingCompanyFor }: { path: string; missingCompanyFor?: string }) {
   const user = useContext(AuthContext)?.session?.user;
+  if (user && path === recruiterSetupPath && missingCompanyFor === user.id) {
+    return <RecruiterSetup path={path} user={user} invitations={[]} reload={() => navigate(path, { replace: true })} />;
+  }
   return user ? <WorkspacePage key={user.id + path} path={path} user={user} /> : null;
 }
 
 function WorkspacePage({ path, user }: { path: string; user: AuthUser }) {
   const { request } = useAuthenticatedApi(workspaceApi);
+  const updateId = useLatestNotificationId(item => {
+    const kind = notificationKind(item.type);
+    if (path === companyInvitationsPath) return kind === 'COMPANY_INVITATION_CREATED';
+    return !path.startsWith(recruiterSetupPath) && kind === 'COMPANY_MEMBER_REMOVED';
+  });
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -200,7 +210,7 @@ function WorkspacePage({ path, user }: { path: string; user: AuthUser }) {
       if (data.company && path.startsWith(recruiterSetupPath)) {
         navigate('/recruiter/jobs', { replace: true });
       } else if (!data.company && !path.startsWith(recruiterSetupPath)) {
-        navigate(recruiterSetupPath, { replace: true });
+        redirectToRecruiterSetup(user.id);
       } else {
         setError('');
         setWorkspace(data);
@@ -209,7 +219,7 @@ function WorkspacePage({ path, user }: { path: string; user: AuthUser }) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load workspace.');
     });
     return () => controller.abort();
-  }, [request, path, revision]);
+  }, [request, path, revision, user.id, updateId]);
 
   if (error) return <main className="p-8"><WorkspaceError>{error}</WorkspaceError><button className={secondaryAction} onClick={reload}>Retry</button></main>;
   if (!workspace) return <p role="status" className="p-8">Loading workspace…</p>;

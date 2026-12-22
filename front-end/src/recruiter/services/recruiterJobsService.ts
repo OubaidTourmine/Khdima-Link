@@ -19,10 +19,13 @@ async function jobsRequest(request: AuthenticatedRequest, suffix: string, init?:
 
 export async function getRecruiterJobsPage(
   request: AuthenticatedRequest,
-  { page, limit, search, status }: { page: number; limit: number; search: string; status: RecruiterJobFilter },
+  { page, limit, search, status, sort, order }: {
+    page: number; limit: number; search: string; status: RecruiterJobFilter;
+    sort: 'updatedAt' | 'createdAt' | 'title' | 'id'; order: 'asc' | 'desc';
+  },
   signal?: AbortSignal,
 ): Promise<RecruiterJobsPage> {
-  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  const params = new URLSearchParams({ page: String(page), limit: String(limit), sort, order });
   if (search.trim()) params.set('q', search.trim());
   if (status !== 'ALL') params.set('status', status);
   const response = await jobsRequest(request, '?' + params, { signal });

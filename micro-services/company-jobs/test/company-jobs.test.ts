@@ -362,3 +362,45 @@ test("GET listing and ownership requests leave company and job records unchanged
     await ownership.json();
     assert.deepEqual(await readFixtures(), before);
 });
+
+test("public sorting orders all filtered jobs before pagination", async () => {
+    const fixtureCompany = await createCompany("Sort fixtures");
+    const suffix = randomUUID();
+    const base = { ...jobDetails, companyId: fixtureCompany };
+    const ids: number[] = [];
+    for (const [index, title] of ["zeta", "ALPHA", "beta", "alpha", "Gamma"].entries()) {
+        const job = await prisma.job.create({ data: {
+            ...base, title: `${title} ${suffix}`,
+            createdAt: new Date(Date.UTC(2026, 0, [3, 1, 4, 1, 2][index])),
+        } });
+        ids.push(job.id);
+    }
+    const matching = { ...base, title: `Hidden ${suffix}` };
+    await prisma.job.createMany({ data: [
+        { ...matching, status: "DRAFT" }, { ...matching, status: "CLOSED" },
+        { ...matching, location: "Rabat" }, { ...matching, workMode: "REMOTE" },
+        { ...base, title: "Different keyword" },
+    ] });
+
+    const url = `${baseUrl}/api/company-jobs/jobs?search=${suffix}&location=CASA&workMode=HYBRID&limit=2`;
+    for (const [query, expected] of [
+        ["", [0, 1, 2, 3, 4]],
+        ["&sort=createdAt&order=desc", [2, 0, 4, 1, 3]],
+        ["&sort=createdAt&order=asc", [1, 3, 4, 0, 2]],
+        ["&sort=title&order=asc", [1, 3, 2, 4, 0]],
+        ["&sort=title&order=desc", [0, 4, 2, 1, 3]],
+    ] as const) {
+        for (let page = 1; page <= 3; page++) {
+            const response = await fetch(`${url}${query}&page=${page}`);
+            assert.equal(response.status, 200);
+            const list = await response.json();
+            assert.equal(list.total, 5);
+            assert.equal(list.totalPages, 3);
+            assert.deepEqual(list.jobs.map((job: { id: number }) => job.id),
+                expected.slice((page - 1) * 2, page * 2).map(index => ids[index]), query);
+        }
+    }
+    for (const query of ["&sort=invalid", "&sort=title&order=invalid", "&sort=title&sort=createdAt"]) {
+        assert.equal((await fetch(url + query)).status, 400);
+    }
+});

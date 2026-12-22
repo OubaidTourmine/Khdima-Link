@@ -1,5 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { enableMfa, enrollMfa } from '../../services/mfa';
+import type { MfaEnrollment } from '../../types/mfa';
+import { QRCodeSVG } from 'qrcode.react';
 import { AuthContext } from '../../context/AuthContext';
 import { FormField } from '../ui/FormField';
 import { GoogleAuthButton } from '../ui/GoogleAuthButton';
@@ -14,7 +16,8 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const auth = useContext(AuthContext);
     const [pending, setPending] = useState(false);
-    const [setupKey, setSetupKey] = useState('');
+    const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null);
+    const setupKey = enrollment?.secret ?? '';
     const [code, setCode] = useState('');
     const [copyStatus, setCopyStatus] = useState('');
     const [error, setError] = useState('');
@@ -30,9 +33,9 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
         setError('');
         setPending(true);
         try {
-            const { secret } = await enrollMfa(accessToken, proof);
-            if (!secret) throw new Error('Setup key unavailable.');
-            setSetupKey(secret);
+            const setup = await enrollMfa(accessToken, proof);
+            if (!setup.secret) throw new Error('Setup key unavailable.');
+            setEnrollment(setup);
         } catch (err) {
             const message = err instanceof Error ? err.message : '';
             if (message === 'Reauthentication failed' || message === 'Invalid Google credential') {
@@ -100,7 +103,7 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
             className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-6 text-on-surface shadow-xl backdrop:bg-black/40">
             <div className="flex items-center gap-3">
                 <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-primary-container">
-                    <Icon name={setupKey ? 'key' : 'lock'} />
+                    <Icon name={setupKey ? 'qr_code_2' : 'lock'} />
                 </span>
                 <h2 id="mfa-title" className="text-lg font-bold">
                     {setupKey ? 'Set up Authenticator' : 'Confirm your identity'}
@@ -110,14 +113,24 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
                 </button>
             </div>
 
-            {setupKey ? (
+            {enrollment ? (
                 <form onSubmit={verifyCode} className="mt-5 space-y-4 text-sm">
-                    <ol className="list-decimal space-y-2 pl-5 leading-6 text-secondary">
-                        <li>Open Google Authenticator and tap <strong>+</strong>.</li>
-                        <li>Choose <strong>Enter a setup key</strong> and name the account KhdimaLink.</li>
-                        <li>Enter the key below, choose <strong>Time based</strong> and tap <strong>Add</strong>.</li>
-                    </ol>
-                    <div>
+                    {enrollment.otpauthUrl?.startsWith('otpauth://totp/') && (
+                        <>
+                            <p className="leading-6 text-secondary">
+                                Open Google Authenticator, tap <strong>+</strong> and choose <strong>Scan a QR code</strong>.
+                            </p>
+                            <QRCodeSVG value={enrollment.otpauthUrl} size={216} level="M" marginSize={4}
+                                title="Authenticator setup QR code"
+                                className="mx-auto block h-auto max-w-full rounded-xl border border-outline-variant/50" />
+                        </>
+                    )}
+                    <details open={!enrollment.otpauthUrl?.startsWith('otpauth://totp/')}>
+                        <summary className="cursor-pointer font-semibold">Can't scan? Enter a setup key</summary>
+                        <p className="my-2 leading-5 text-secondary">
+                            Tap <strong>+</strong> → <strong>Enter a setup key</strong>. Name it KhdimaLink,
+                            paste the key below, select <strong>Time based</strong> and tap <strong>Add</strong>.
+                        </p>
                         <div className="flex items-center gap-3 rounded-xl bg-surface-container-low p-3">
                             <code className="min-w-0 flex-1 select-all break-all font-semibold">{setupKey}</code>
                             <button type="button" onClick={copySetupKey}
@@ -127,8 +140,8 @@ export function MfaEnrollmentDialog({ accessToken, onClose }: Props) {
                             </button>
                         </div>
                         <p role="status" className="mt-2 text-xs text-secondary">{copyStatus}</p>
-                        <p className="text-xs text-secondary">Keep this key private. Never share it.</p>
-                    </div>
+                    </details>
+                    <p className="text-xs text-secondary">Keep your QR code and setup key private.</p>
                     <div>
                         <label htmlFor="mfa-code" className="mb-2 block font-semibold">6-digit verification code</label>
                         <input id="mfa-code" type="text" inputMode="numeric" autoComplete="one-time-code"

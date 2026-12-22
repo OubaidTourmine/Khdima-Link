@@ -1,4 +1,6 @@
-import { resolveActiveRecruiterByEmail, verifyActiveRecruiter } from "../../clients/identity-client.js";
+import { createHash } from "node:crypto";
+import { prisma } from "../../lib/prisma.js";
+import { lookupTeamMemberProfiles, resolveActiveRecruiterByEmail, verifyActiveRecruiter } from "../../clients/identity-client.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { MembershipError } from "../memberships/membership-error.js";
 import {
@@ -41,25 +43,49 @@ function unavailableRecipient() {
     return new MembershipError(409, "Invitation could not be created");
 }
 
+function recipientHash(email: string) {
+    return createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+}
+
+async function queueInvitation(db: Prisma.TransactionClient, invitation: Invitation) {
+    if (!invitation.recruiterUserId) return;
+    await db.membershipOutbox.create({ data: {
+        eventType: "CompanyInvitationCreated", createdAt: invitation.createdAt,
+        payload: {
+            invitationId: invitation.id, companyId: String(invitation.companyId),
+            companyName: invitation.company.name, recruiterUserId: invitation.recruiterUserId,
+        },
+    } });
+}
+
 export async function inviteRecruiter(actorId: string, email: string) {
     const owner = await requireOwner(actorId);
     const recruiterUserId = await resolveActiveRecruiterByEmail(email);
-    if (!recruiterUserId) throw unavailableRecipient();
+    const pendingEmailHash = recipientHash(email);
 
-    return withRecruiterMembershipLock(recruiterUserId, async db => {
+    return withRecruiterMembershipLock(recruiterUserId ?? pendingEmailHash, async db => {
         if (!await lockCompanyMembership(owner.companyId, db)) {
             throw new MembershipError(404, "Company membership not found");
         }
         await requireOwner(actorId, db, owner.companyId);
-        if (await findRecruiterMembership(recruiterUserId, db)) throw unavailableRecipient();
-
         const now = new Date();
-        await expireInvitations(recruiterUserId, now, db);
-        if (await findPendingInvitation(owner.companyId, recruiterUserId, db)) throw unavailableRecipient();
+        const pending = { companyId: owner.companyId, pendingEmailHash, status: "PENDING" } as const;
+        await db.companyInvitation.updateMany({
+            where: { ...pending, expiresAt: { lte: now } }, data: { status: "EXPIRED" },
+        });
+        if (await db.companyInvitation.findFirst({ where: pending })) throw unavailableRecipient();
+        if (recruiterUserId) {
+            if (await db.deletedAccount.findUnique({ where: { identityUserId: recruiterUserId } }) ||
+                await findRecruiterMembership(recruiterUserId, db)) throw unavailableRecipient();
+            await expireInvitations(recruiterUserId, now, db);
+            if (await findPendingInvitation(owner.companyId, recruiterUserId, db)) throw unavailableRecipient();
+        }
         const invitation = await createInvitation({
             companyId: owner.companyId, recruiterUserId, invitedByUserId: actorId,
+            pendingEmailHash: recruiterUserId ? null : pendingEmailHash,
             createdAt: now, expiresAt: new Date(now.getTime() + sevenDays),
         }, db);
+        await queueInvitation(db, invitation);
         return invitationResponse(invitation, now);
     });
 }
@@ -77,7 +103,51 @@ export async function listCompanyInvitations(actorId: string, pendingOnly: boole
     return listInvitationResponses({ companyId, company: { deletedAt: null } }, pendingOnly);
 }
 
-export function listMyInvitations(actorId: string, pendingOnly: boolean) {
+// Only Identity can supply the email. Never accept a claim address from the client.
+async function resolvePendingInvitations(actorId: string) {
+    const unresolved = await prisma.companyInvitation.findFirst({
+        where: { pendingEmailHash: { not: null }, status: "PENDING", expiresAt: { gt: new Date() } },
+        select: { id: true },
+    });
+    if (!unresolved) return;
+    const email = (await lookupTeamMemberProfiles([actorId])).get(actorId)?.email;
+    if (!email) return;
+    const pendingEmailHash = recipientHash(email);
+    const pending = await prisma.companyInvitation.findMany({
+        where: { pendingEmailHash, status: "PENDING", expiresAt: { gt: new Date() } },
+        select: { id: true, companyId: true },
+    });
+    // Registration alone does not prove ownership of a previously invited address.
+    if (!pending.length || await resolveActiveRecruiterByEmail(email, true) !== actorId) return;
+    for (const { id, companyId } of pending) {
+        await withRecruiterMembershipLock(actorId, async db => {
+            if (await db.deletedAccount.findUnique({ where: { identityUserId: actorId } })) return;
+            if (!await lockCompanyMembership(companyId, db)) return;
+            const now = new Date();
+            const current = await findInvitation(id, db);
+            if (current?.pendingEmailHash !== pendingEmailHash || effectiveStatus(current, now) !== "PENDING") return;
+            await expireInvitations(actorId, now, db);
+            if (await findRecruiterMembership(actorId, db) || await findPendingInvitation(companyId, actorId, db)) {
+                await respondToInvitation(id, "CANCELLED", now, db);
+                return;
+            }
+            const invitation = await db.companyInvitation.update({
+                where: { id }, data: { recruiterUserId: actorId, pendingEmailHash: null },
+                include: { company: { select: { name: true } } },
+            });
+            await queueInvitation(db, invitation);
+        });
+    }
+}
+
+export async function listMyInvitations(actorId: string, pendingOnly: boolean) {
+    try {
+        await resolvePendingInvitations(actorId);
+    } catch (error) {
+        // Keep already linked invitations available when the lookup service is down.
+        if (!(error instanceof MembershipError && error.status === 503)) throw error;
+        console.warn("Pending invitation lookup unavailable");
+    }
     return listInvitationResponses({ recruiterUserId: actorId }, pendingOnly);
 }
 
@@ -124,7 +194,7 @@ export async function cancelInvitation(id: string, actorId: string) {
     if (!existing) throw new MembershipError(404, "Invitation not found");
     await requireOwner(actorId, undefined, existing.companyId);
 
-    return withRecruiterMembershipLock(existing.recruiterUserId, async db => {
+    return withRecruiterMembershipLock(existing.recruiterUserId ?? existing.pendingEmailHash!, async db => {
         if (!await lockCompanyMembership(existing.companyId, db)) {
             throw new MembershipError(404, "Invitation not found");
         }

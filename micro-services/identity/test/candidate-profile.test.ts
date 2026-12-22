@@ -181,3 +181,58 @@ test("role and token checks hold, auth/me shape stays stable, and concurrent fir
     assert.deepEqual(parallel.map(result => result.status), [200, 200]);
     assert.equal(await prisma.candidateProfile.count({ where: { userId: candidate.user.id } }), 1);
 });
+
+test("recruiter GET and PATCH work without company membership", testOptions, async () => {
+    const { user, token: bearer } = await createUser("Test", "Recruiter", "RECRUITER");
+    const path = "/recruiters/me";
+    const initial = await request(path, "GET", bearer);
+    assert.equal(initial.status, 200);
+    assert.deepEqual(await profile(initial), {
+        displayName: "Test Recruiter", professionalTitle: null, email: user.email, phone: null, location: null,
+    });
+    assert.equal(await prisma.recruiterProfile.count({ where: { userId: user.id } }), 0);
+
+    const updated = await request(path, "PATCH", bearer, {
+        displayName: "  Amina   Example ", professionalTitle: "Talent Lead", phone: "+212 6 12 34 56 78",
+        location: "Rabat",
+    });
+    assert.equal(updated.status, 200);
+    const expected = {
+        displayName: "Amina Example", professionalTitle: "Talent Lead", email: user.email,
+        phone: "+212 6 12 34 56 78", location: "Rabat",
+    };
+    assert.deepEqual(await profile(updated), expected);
+    assert.deepEqual(await profile(await request(path, "GET", bearer)), expected);
+
+    const cleared = await request(path, "PATCH", bearer, { phone: " " });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(await profile(cleared), { ...expected, phone: null });
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).email, user.email);
+    await prisma.user.delete({ where: { id: user.id } });
+    assert.equal(await prisma.recruiterProfile.count({ where: { userId: user.id } }), 0);
+});
+
+test("recruiter profile rejects unauthorized access and invalid or read-only fields", testOptions, async () => {
+    const recruiter = await createUser("Test", "Recruiter", "RECRUITER");
+    const other = await createUser("Other", "Recruiter", "RECRUITER");
+    const candidate = await createUser();
+    const path = "/recruiters/me";
+    for (const method of ["GET", "PATCH"] as const) {
+        const body = method === "PATCH" ? { location: "Rabat" } : undefined;
+        assert.equal((await request(path, method, undefined, body)).status, 401);
+        assert.equal((await request(path, method, "garbage.token.value", body)).status, 401);
+        assert.equal((await request(path, method, candidate.token, body)).status, 403);
+    }
+
+    for (const body of [
+        {}, [], { phone: "invalid" }, { displayName: "Single" }, { location: 1 },
+        { userId: other.user.id }, { role: "ADMIN" }, { companyId: 12 }, { membership: "OWNER" },
+        { email: other.user.email }, { location: "Rabat", email: other.user.email },
+    ]) {
+        assert.equal((await request(path, "PATCH", recruiter.token, body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal(await prisma.recruiterProfile.count({ where: { userId: { in: [recruiter.user.id, other.user.id] } } }), 0);
+    await prisma.user.update({ where: { id: recruiter.user.id }, data: { status: "SUSPENDED" } });
+    assert.equal((await request(path, "GET", recruiter.token)).status, 401);
+    assert.equal((await request(path, "PATCH", recruiter.token, { location: "Rabat" })).status, 401);
+});

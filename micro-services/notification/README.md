@@ -135,7 +135,7 @@ Payload:
 ```json
 {
   "id": "a4c7d13a-1690-47f2-b113-80106c52a277",
-  "type": "APPLICATION_SUBMITTED",
+  "type": "NEW_APPLICATION",
   "title": "New application",
   "body": "Ada Lovelace applied for Engineer at Acme",
   "data": {
@@ -158,8 +158,12 @@ The payload has the same fields as a notification list item. Socket.IO delivery 
 
 | Type | Typical recipient | `data` keys |
 | --- | --- | --- |
-| `APPLICATION_SUBMITTED` | Recruiters listed on an application-created event | `applicationId`, `jobId`, `candidateUserId` |
-| `INTERVIEW_SCHEDULED` | Candidate | `applicationId`; optionally `location` |
+| `NEW_APPLICATION` | Recruiters listed on an application-created event | `applicationId`, `jobId`, `candidateUserId` |
+| `INTERVIEW_SCHEDULED` | Candidate | `applicationId`, `scheduledAt`, optional `interviewId` and `location` |
+| `INTERVIEW_UPDATED` | Candidate | `applicationId`, `scheduledAt`, optional `interviewId` and `location` |
+| `APPLICATION_SHORTLISTED` | Candidate | `applicationId` |
+| `COMPANY_INVITATION_CREATED` | Invited recruiter | `companyId`, `invitationId` |
+| `COMPANY_MEMBER_REMOVED` | Removed recruiter | `companyId`, `membershipId` |
 | `APPLICATION_ACCEPTED` | Candidate | `applicationId` |
 | `APPLICATION_REJECTED` | Candidate | `applicationId` |
 | `NEW_MESSAGE` | Message recipients | `conversationId`, `messageId` |
@@ -172,11 +176,36 @@ Notifications are created by consuming RabbitMQ messages, not REST writes. The c
 
 | `type` | Routing key | Notifications created |
 | --- | --- | --- |
-| `ApplicationCreated` | `application.created` | One `APPLICATION_SUBMITTED` per `recruiterUserIds` entry |
+| `ApplicationCreated` | `application.created` | One `NEW_APPLICATION` per `recruiterUserIds` entry |
 | `InterviewScheduled` | `interview.scheduled` | One `INTERVIEW_SCHEDULED` for `candidateUserId` |
+| `InterviewUpdated` | `interview.updated` | One `INTERVIEW_UPDATED` for `candidateUserId` |
+| `ApplicationShortlisted` | `application.shortlisted` | One `APPLICATION_SHORTLISTED` for `candidateUserId` |
+| `CompanyInvitationCreated` | `company.invitation.created` | One `COMPANY_INVITATION_CREATED` for `recruiterUserId` |
+| `CompanyMemberRemoved` | `company.member.removed` | One `COMPANY_MEMBER_REMOVED` for `recruiterUserId` |
 | `ApplicationAccepted` | `application.accepted` | One `APPLICATION_ACCEPTED` for `candidateUserId` |
 | `ApplicationRejected` | `application.rejected` | One `APPLICATION_REJECTED` for `candidateUserId` |
 | `MessageSent` | `message.sent` | One `NEW_MESSAGE` per `recipientUserIds` entry |
+
+Hiring publishes shortlisted, accepted and rejected outcomes from the committed application. Each payload contains `applicationId`, `candidateUserId`, `jobTitle` and `companyName`. Both the status endpoint and completed interview decisions use the same publisher. Every allowed transition to rejection produces the same event. A legacy application without a candidate Identity UUID has no addressable inbox.
+
+Company & Jobs publishes `companyId`, `companyName`, `recruiterUserId` and either `invitationId` or `membershipId`. [Pre-registration invitations](../company-jobs/README.md#recruiter-invitations) wait for a verified recruiter. Only an owner removing another member produces a removal notification. The recruiter's inbox remains accessible through their Identity account after membership ends. These events exclude CVs, notes and email addresses.
+
+Apply the `20261220200000_notification_events` migrations in Notification, Company & Jobs and Hiring and regenerate their Prisma clients. Deploy the matching Identity lookup and Notification consumer before the producers. Configure `RABBITMQ_URL` on all three services as in Compose. Hiring stores a pending UUID on the status history row and retries unconfirmed outcomes every 10 seconds. Company & Jobs uses its leased membership outbox with separate RabbitMQ and Hiring destinations. The RabbitMQ path runs independently of `MEMBERSHIP_OUTBOX_ENABLED`. Both publishers reuse the original event ID on retry. Only new `(sourceEventId, userId)` rows emit `notification:new`.
+
+### Disposable notification test
+
+Run from the repository root with the normal Compose environment and a fresh project name. The test creates accounts, companies, applications and CVs, then replays events. Use an isolated broker and disposable volumes.
+
+```sh
+export IDENTITY_DB=khdimalink_identity_test COMPANY_DB=khdimalink_company_jobs_test
+export HIRING_DB=khdimalink_hiring_test COMMUNICATION_DB=khdimalink_communication_test
+export NOTIFICATION_DB=khdimalink_notification_test GOOGLE_CLIENT_ID=local-test
+docker compose -p khdimalink-notification-test -f compose.yaml up -d --build --wait identity company-jobs hiring communication notification
+docker compose -p khdimalink-notification-test -f compose.yaml exec -T notification node --input-type=module < scripts/test-notification-events.mjs
+docker compose -p khdimalink-notification-test -f compose.yaml down --volumes
+```
+
+### Envelope and retries
 
 `MessageRead` is recognized and validated by the contract code, but is not bound to this consumer queue and intentionally builds no notification. Producers should publish a version-1 envelope like:
 

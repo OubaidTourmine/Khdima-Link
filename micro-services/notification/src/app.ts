@@ -1,3 +1,4 @@
+import { eraseAccount } from "./lib/account-erasure.js";
 import express from "express";
 
 import { errorHandler } from "./middleware/error-handler.js";
@@ -11,6 +12,8 @@ const app = express();
 
 app.use(requestLogger);
 app.use(express.json());
+
+app.delete("/internal/account-erasure/:userId", eraseAccount);
 
 app.get("/health", async (_req, res) => {
     const rabbitConnected = isRabbitConnected();

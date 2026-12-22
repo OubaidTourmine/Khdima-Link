@@ -5,6 +5,9 @@ export const EVENT_EXCHANGE = "hireflow.events" as const;
 export const APPLICATION_CREATED_EVENT_TYPE = "ApplicationCreated" as const;
 export const INTERVIEW_SCHEDULED_EVENT_TYPE = "InterviewScheduled" as const;
 export const INTERVIEW_UPDATED_EVENT_TYPE = "InterviewUpdated" as const;
+export const APPLICATION_SHORTLISTED_EVENT_TYPE = "ApplicationShortlisted" as const;
+export const COMPANY_INVITATION_CREATED_EVENT_TYPE = "CompanyInvitationCreated" as const;
+export const COMPANY_MEMBER_REMOVED_EVENT_TYPE = "CompanyMemberRemoved" as const;
 export const APPLICATION_ACCEPTED_EVENT_TYPE = "ApplicationAccepted" as const;
 export const APPLICATION_REJECTED_EVENT_TYPE = "ApplicationRejected" as const;
 export const MESSAGE_SENT_EVENT_TYPE = "MessageSent" as const;
@@ -13,6 +16,9 @@ export const MESSAGE_READ_EVENT_TYPE = "MessageRead" as const;
 export const APPLICATION_CREATED_ROUTING_KEY = "application.created" as const;
 export const INTERVIEW_SCHEDULED_ROUTING_KEY = "interview.scheduled" as const;
 export const INTERVIEW_UPDATED_ROUTING_KEY = "interview.updated" as const;
+export const APPLICATION_SHORTLISTED_ROUTING_KEY = "application.shortlisted" as const;
+export const COMPANY_INVITATION_CREATED_ROUTING_KEY = "company.invitation.created" as const;
+export const COMPANY_MEMBER_REMOVED_ROUTING_KEY = "company.member.removed" as const;
 export const APPLICATION_ACCEPTED_ROUTING_KEY = "application.accepted" as const;
 export const APPLICATION_REJECTED_ROUTING_KEY = "application.rejected" as const;
 export const MESSAGE_SENT_ROUTING_KEY = "message.sent" as const;
@@ -22,6 +28,9 @@ export const EVENT_TYPES = {
     ApplicationCreated: APPLICATION_CREATED_EVENT_TYPE,
     InterviewScheduled: INTERVIEW_SCHEDULED_EVENT_TYPE,
     InterviewUpdated: INTERVIEW_UPDATED_EVENT_TYPE,
+    ApplicationShortlisted: APPLICATION_SHORTLISTED_EVENT_TYPE,
+    CompanyInvitationCreated: COMPANY_INVITATION_CREATED_EVENT_TYPE,
+    CompanyMemberRemoved: COMPANY_MEMBER_REMOVED_EVENT_TYPE,
     ApplicationAccepted: APPLICATION_ACCEPTED_EVENT_TYPE,
     ApplicationRejected: APPLICATION_REJECTED_EVENT_TYPE,
     MessageSent: MESSAGE_SENT_EVENT_TYPE,
@@ -32,6 +41,9 @@ export const ROUTING_KEYS = {
     ApplicationCreated: APPLICATION_CREATED_ROUTING_KEY,
     InterviewScheduled: INTERVIEW_SCHEDULED_ROUTING_KEY,
     InterviewUpdated: INTERVIEW_UPDATED_ROUTING_KEY,
+    ApplicationShortlisted: APPLICATION_SHORTLISTED_ROUTING_KEY,
+    CompanyInvitationCreated: COMPANY_INVITATION_CREATED_ROUTING_KEY,
+    CompanyMemberRemoved: COMPANY_MEMBER_REMOVED_ROUTING_KEY,
     ApplicationAccepted: APPLICATION_ACCEPTED_ROUTING_KEY,
     ApplicationRejected: APPLICATION_REJECTED_ROUTING_KEY,
     MessageSent: MESSAGE_SENT_ROUTING_KEY,
@@ -70,6 +82,12 @@ export interface InterviewScheduledPayload {
 
 export interface InterviewUpdatedPayload extends InterviewScheduledPayload {}
 
+interface CompanyRecipient {
+    companyId: string;
+    companyName: string;
+    recruiterUserId: string;
+}
+
 export interface ApplicationOutcomePayload {
     applicationId: string;
     jobTitle: string;
@@ -96,6 +114,9 @@ export interface MessageReadPayload {
 export type ApplicationCreatedEvent = EventEnvelope<typeof APPLICATION_CREATED_EVENT_TYPE, ApplicationCreatedPayload>;
 export type InterviewScheduledEvent = EventEnvelope<typeof INTERVIEW_SCHEDULED_EVENT_TYPE, InterviewScheduledPayload>;
 export type InterviewUpdatedEvent = EventEnvelope<typeof INTERVIEW_UPDATED_EVENT_TYPE, InterviewUpdatedPayload>;
+export type ApplicationShortlistedEvent = EventEnvelope<typeof APPLICATION_SHORTLISTED_EVENT_TYPE, ApplicationOutcomePayload>;
+export type CompanyInvitationCreatedEvent = EventEnvelope<typeof COMPANY_INVITATION_CREATED_EVENT_TYPE, CompanyRecipient & { invitationId: string }>;
+export type CompanyMemberRemovedEvent = EventEnvelope<typeof COMPANY_MEMBER_REMOVED_EVENT_TYPE, CompanyRecipient & { membershipId: string }>;
 export type ApplicationAcceptedEvent = EventEnvelope<typeof APPLICATION_ACCEPTED_EVENT_TYPE, ApplicationOutcomePayload>;
 export type ApplicationRejectedEvent = EventEnvelope<typeof APPLICATION_REJECTED_EVENT_TYPE, ApplicationOutcomePayload>;
 export type MessageSentEvent = EventEnvelope<typeof MESSAGE_SENT_EVENT_TYPE, MessageSentPayload>;
@@ -105,6 +126,9 @@ export type NotificationEvent =
     | ApplicationCreatedEvent
     | InterviewScheduledEvent
     | InterviewUpdatedEvent
+    | ApplicationShortlistedEvent
+    | CompanyInvitationCreatedEvent
+    | CompanyMemberRemovedEvent
     | ApplicationAcceptedEvent
     | ApplicationRejectedEvent
     | MessageSentEvent
@@ -120,6 +144,7 @@ export interface BuiltNotification {
     title: string;
     body: string;
     data: Record<string, string>;
+    sourceUserId?: string;
     sourceEventId: string;
 }
 
@@ -229,6 +254,15 @@ function validatePayload(type: EventType, payload: unknown): string[] {
                 problems.push("payload.location must be a string when provided");
             }
             break;
+        case COMPANY_INVITATION_CREATED_EVENT_TYPE:
+        case COMPANY_MEMBER_REMOVED_EVENT_TYPE:
+            for (const field of ["companyId", "recruiterUserId",
+                type === COMPANY_INVITATION_CREATED_EVENT_TYPE ? "invitationId" : "membershipId"]) {
+                addIdProblem(payload, field, "payload", problems);
+            }
+            addStringProblem(payload, "companyName", "payload", problems);
+            break;
+        case APPLICATION_SHORTLISTED_EVENT_TYPE:
         case APPLICATION_ACCEPTED_EVENT_TYPE:
         case APPLICATION_REJECTED_EVENT_TYPE:
             for (const field of ["applicationId", "candidateUserId"]) {
@@ -325,6 +359,7 @@ export function buildNotification(event: NotificationEvent): BuiltNotification[]
         case APPLICATION_CREATED_EVENT_TYPE:
             return event.payload.recruiterUserIds.map((userId) => ({
                 userId,
+                sourceUserId: event.payload.candidateUserId,
                 type: "NEW_APPLICATION",
                 title: "New Application",
                 body: `${event.payload.candidateName} applied for ${event.payload.jobTitle}.`,
@@ -354,12 +389,45 @@ export function buildNotification(event: NotificationEvent): BuiltNotification[]
                 sourceEventId,
             }];
         }
+        case APPLICATION_SHORTLISTED_EVENT_TYPE:
         case APPLICATION_ACCEPTED_EVENT_TYPE:
-        case APPLICATION_REJECTED_EVENT_TYPE:
-            return [];
+        case APPLICATION_REJECTED_EVENT_TYPE: {
+            const [type, outcome] = ({
+                ApplicationShortlisted: ["APPLICATION_SHORTLISTED", "Shortlisted"],
+                ApplicationAccepted: ["APPLICATION_ACCEPTED", "Accepted"],
+                ApplicationRejected: ["APPLICATION_REJECTED", "Rejected"],
+            } as const)[event.type];
+            return [{
+                userId: event.payload.candidateUserId,
+                type,
+                title: `Application ${outcome}`,
+                body: `Your application for ${event.payload.jobTitle} at ${event.payload.companyName} has been ${outcome.toLowerCase()}.`,
+                data: { applicationId: event.payload.applicationId },
+                sourceEventId,
+            }];
+        }
+        case COMPANY_INVITATION_CREATED_EVENT_TYPE:
+            return [{
+                userId: event.payload.recruiterUserId,
+                type: "COMPANY_INVITATION_CREATED",
+                title: "Company Invitation",
+                body: `You have been invited to join ${event.payload.companyName}.`,
+                data: { companyId: event.payload.companyId, invitationId: event.payload.invitationId },
+                sourceEventId,
+            }];
+        case COMPANY_MEMBER_REMOVED_EVENT_TYPE:
+            return [{
+                userId: event.payload.recruiterUserId,
+                type: "COMPANY_MEMBER_REMOVED",
+                title: "Company Membership Removed",
+                body: `You have been removed from ${event.payload.companyName}.`,
+                data: { companyId: event.payload.companyId, membershipId: event.payload.membershipId },
+                sourceEventId,
+            }];
         case MESSAGE_SENT_EVENT_TYPE:
             return event.payload.recipientUserIds.map((userId) => ({
                 userId,
+                sourceUserId: event.payload.senderUserId,
                 type: "NEW_MESSAGE",
                 title: "New Message",
                 body: event.payload.senderRole === "RECRUITER" && event.payload.senderCompanyName

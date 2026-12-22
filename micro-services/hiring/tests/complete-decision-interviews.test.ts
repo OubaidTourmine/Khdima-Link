@@ -256,7 +256,7 @@ describe("hiring decision endpoint", () => {
       data: expect.objectContaining({ status: decision, decidedBy: recruiterId, decidedAt: expect.any(Date) }),
     }));
     expect(mocks.prisma.applicationStatusHistory.create).toHaveBeenCalledWith({
-      data: { applicationId: 31, fromStatus: "INTERVIEW", toStatus: decision, changedBy: recruiterId, note },
+      data: { applicationId: 31, fromStatus: "INTERVIEW", toStatus: decision, changedBy: recruiterId, note, pendingNotificationId: expect.any(String) },
     });
   });
 });

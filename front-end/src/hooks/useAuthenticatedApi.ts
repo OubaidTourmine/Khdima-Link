@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { apiFetch } from '../services/apiClient';
+import { apiFetch, type ApiOptions } from '../services/apiClient';
 import { refreshSession } from '../services/session';
 
 export function useAuthenticatedApi(baseUrl?: string) {
@@ -14,7 +14,7 @@ export function useAuthenticatedApi(baseUrl?: string) {
 
     const request = useCallback(async (
         path: string,
-        options: RequestInit = {},
+        options: ApiOptions = {},
     ) => {
         const currentAuth = authRef.current;
         if (!currentAuth) {

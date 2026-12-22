@@ -4,6 +4,7 @@ import type { AuthSession } from '../types/auth';
 type AuthContextValue = {
     session: AuthSession | null;
     setSession: (session: AuthSession | null) => void;
+    updateUserName: (userId: string, displayName: string) => void;
     getSessionVersion: () => number;
     updateSessionFromRefresh: (
         session: AuthSession,

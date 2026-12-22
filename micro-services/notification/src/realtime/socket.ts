@@ -42,19 +42,33 @@ export function initSocketServer(httpServer: HttpServer): Server {
         socket.on("disconnect", () => {
             console.log(`[notification-service] socket disconnected user=${userId} socket=${socket.id}`);
         });
+        const timer = setInterval(() => {
+            void verifyAccessToken(getHandshakeToken(socket) ?? "").catch(() => socket.disconnect(true));
+        }, 5000);
+        timer.unref();
+        socket.once("disconnect", () => clearInterval(timer));
     });
 
     unsubscribeNotifications = onNotificationsCreated((notifications) => {
+        const server = io;
+        if (!server) return;
         for (const notification of notifications) {
-            io?.to(`user:${notification.userId}`).emit("notification:new", {
-                id: notification.id,
-                type: notification.type,
-                title: notification.title,
-                body: notification.body,
-                data: notification.data,
-                readAt: notification.readAt,
-                createdAt: notification.createdAt,
-            });
+            const sockets = server.sockets.adapter.rooms.get(`user:${notification.userId}`);
+            for (const socketId of sockets ?? []) {
+                const socket = server.sockets.sockets.get(socketId);
+                if (!socket) continue;
+                void verifyAccessToken(getHandshakeToken(socket) ?? "").then(() => {
+                    socket.emit("notification:new", {
+                        id: notification.id,
+                        type: notification.type,
+                        title: notification.title,
+                        body: notification.body,
+                        data: notification.data,
+                        readAt: notification.readAt,
+                        createdAt: notification.createdAt,
+                    });
+                }, () => socket.disconnect(true));
+            }
         }
     });
 

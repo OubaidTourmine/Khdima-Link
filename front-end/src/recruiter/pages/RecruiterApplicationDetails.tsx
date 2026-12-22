@@ -356,9 +356,12 @@ export function RecruiterApplicationDetails({ jobId, applicationId }: Props) {
                 Cancel
               </button>
               <button
-                type="submit"
+                type="button"
                 disabled={isSaving}
-                onClick={() => void changeDecision('REJECTED')}
+                onClick={() => {
+                  rejectDialog.current?.close();
+                  void changeDecision('REJECTED');
+                }}
                 className="rounded-xl bg-error px-4 py-2 text-sm font-semibold text-white"
               >
                 Confirm Rejection

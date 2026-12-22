@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../utils/app-error.js";
 import type { InterviewFormatValue } from "./interview-types.js";
@@ -206,16 +207,19 @@ export interface RecordHiringDecisionParams {
 
 export async function recordHiringDecision(params: RecordHiringDecisionParams) {
   return prisma.$transaction(async (tx) => {
-    await tx.application.update({
+    const updated = await tx.application.update({
       where: { id: params.applicationId, status: "INTERVIEW", recruiterUserId: params.recruiterId },
+      include: { interview: true },
       data: {
         status: params.decision,
         decidedAt: params.decidedAt,
         decidedBy: params.recruiterId,
       },
     });
+    const pendingNotificationId = updated.candidateUserId ? randomUUID() : null;
     await tx.applicationStatusHistory.create({
       data: {
+        pendingNotificationId,
         applicationId: params.applicationId,
         fromStatus: "INTERVIEW",
         toStatus: params.decision,
@@ -223,9 +227,6 @@ export async function recordHiringDecision(params: RecordHiringDecisionParams) {
         note: params.decision === "ACCEPTED" ? "Candidate accepted" : "Candidate rejected",
       },
     });
-    return tx.application.findUniqueOrThrow({
-      where: { id: params.applicationId },
-      include: { interview: true },
-    });
+    return { ...updated, pendingNotificationId };
   });
 }

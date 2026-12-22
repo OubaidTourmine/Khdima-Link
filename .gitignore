@@ -78,6 +78,7 @@ Thumbs.db
 **/.vscode/*.local.json
 
 # Additional frontend and local development files
+/b/
 /backups/
 logs/
 pnpm-debug.log*

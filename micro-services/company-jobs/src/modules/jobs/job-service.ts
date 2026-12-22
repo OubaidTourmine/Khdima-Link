@@ -1,5 +1,5 @@
 import { findPublishedJobsPage, findJobById, findCompanyJob, findCompanyJobsPage, findJobNotificationSummary, createRecruiterJob as insertRecruiterJob, findRecruiterJobById, listRecruiterJobs as findRecruiterJobs, updateEditableRecruiterJob, transitionRecruiterJobStatus, deleteDraftRecruiterJob } from "./job-repository.js"
-import type { CompanyJobStatusFilter } from "./job-repository.js";
+import type { CompanyJobStatusFilter, PublishedJobsSort } from "./job-repository.js";
 import { WorkMode } from "../../generated/prisma/enums.js";
 import { HttpError } from "../../utils/http-error.js";
 import type { CreateJobInput } from "./job-validation.js";
@@ -147,23 +147,13 @@ export async function getPaginatedCompanyJobs(
     };
 }
 
-export async function getPaginatedJobs(page : number , limit : number , search : string , location : string , workMode:WorkMode | undefined) 
-{
-    const skip = (page - 1) * limit
-    const [totalJobs, records] = await findPublishedJobsPage(skip, limit, search, location, workMode);
-    const jobs = records.map(job => ({
-            id : job.id,
-            title : job.title,
-            description : job.description,
-            location : job.location, 
-            workMode : job.workMode,
-            companyName : job.company.name,
-            skills : job.skills,
-            requirements : job.requirements,
-            responsibilities : job.responsibilities
-            
-            
-        }))
+export async function getPaginatedJobs(
+    page: number, limit: number, search: string, location: string,
+    workMode?: WorkMode, sort?: PublishedJobsSort,
+) {
+    const skip = (page - 1) * limit;
+    const [counts, jobs] = await findPublishedJobsPage(skip, limit, search, location, workMode, sort);
+    const totalJobs = Number(counts[0].total);
     return {
         "page" : page,
         "limit" : limit,

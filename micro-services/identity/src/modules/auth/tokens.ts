@@ -20,9 +20,12 @@ export async function signAccessToken(user: {
     email: string;
     firstName: string;
     lastName: string;
-}) {
+}, authenticatedAt?: Date | null) {
     const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({ role: user.role })
+    return new SignJWT({
+        role: user.role,
+        ...(authenticatedAt && { auth_time: Math.floor(authenticatedAt.getTime() / 1000) }),
+    })
         .setProtectedHeader({ alg: "EdDSA", typ: "JWT" })
         .setSubject(user.id)
         .setIssuer(issuer)

@@ -1,8 +1,6 @@
 ﻿
-import { EmailSubscribeForm } from '../ui/EmailSubscribeForm';
 import { FooterLinkList } from '../ui/FooterLinkList';
 import { Logo } from '../ui/Logo';
-import { SocialLink } from '../ui/SocialLink';
 
 export function Footer({ hiringHref }: { hiringHref: string }) {
   return (
@@ -12,7 +10,7 @@ export function Footer({ hiringHref }: { hiringHref: string }) {
       <div className="w-full px-4 sm:px-6">
 
         {/* Footer columns */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl pb-space-xl border-b border-outline/20">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-space-xl pb-space-xl border-b border-outline/20">
 
           {/* Logo and description */}
           <div className="flex flex-col gap-space-md">
@@ -46,26 +44,6 @@ export function Footer({ hiringHref }: { hiringHref: string }) {
               { label: 'Contact Us', href: '/contact-us' }
             ]}
           />
-
-          {/* Stay Updated section */}
-          <div className="flex flex-col gap-space-md">
-
-              <h4 className="font-label-lg text-label-lg text-surface-container-lowest font-bold">
-                Stay Updated
-              </h4>
-
-              <EmailSubscribeForm />
-
-              {/* Social links */}
-              <div className="flex items-center gap-space-sm pt-space-xs">
-
-                <SocialLink label="Chat" icon="chat" />
-                <SocialLink label="Work" icon="work" />
-                <SocialLink label="Code" icon="code" />
-                <SocialLink label="Palette" icon="palette" />
-
-              </div>
-          </div>
 
         </div>
 

@@ -20,6 +20,11 @@ export const recruiterNavigationItems = [
         href: '/recruiter/messages',
     },
     {
+        label: 'Company Profile',
+        icon: 'business',
+        href: '/recruiter/company',
+    },
+    {
         label: 'Team Management',
         icon: 'group',
         href: '/recruiter/team',

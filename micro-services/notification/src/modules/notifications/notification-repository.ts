@@ -8,16 +8,39 @@ export type NotificationListItem = Pick<
     "id" | "type" | "title" | "body" | "data" | "readAt" | "createdAt"
 >;
 
-export async function createNotification(entry: BuiltNotification): Promise<Notification> {
-    return prisma.notification.create({
-        data: {
-            userId: entry.userId,
-            type: entry.type,
-            title: entry.title,
-            body: entry.body,
-            data: entry.data,
-            sourceEventId: entry.sourceEventId,
-        },
+export async function createNotification(entry: BuiltNotification): Promise<Notification | null> {
+    return prisma.$transaction(async (tx) => {
+        const subjects = [...new Set([entry.userId, entry.sourceUserId].filter((id): id is string => !!id))].sort();
+        // IDs in the existing broker contracts need not be UUIDs.
+        for (const id of subjects) {
+            await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${id}, 717))`;
+        }
+        const erased = await tx.$queryRaw<{ userId: string }[]>`
+            SELECT "userId" FROM "ErasedAccount" WHERE "userId"::text = ANY(${subjects}::text[])
+        `;
+        if (erased.some(account => account.userId === entry.userId)) return null;
+        if (erased.length) {
+            const { candidateUserId: _candidate, ...data } = entry.data;
+            const { sourceUserId: _source, ...rest } = entry;
+            entry = { ...rest, data, body: "This update involved a deleted account." };
+        }
+        const conversationId = entry.data?.conversationId;
+        if (entry.type !== "NEW_MESSAGE" || typeof conversationId !== "string") {
+            return tx.notification.create({ data: entry });
+        }
+        // Serialize simultaneous messages, even if this chat has no notification yet.
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${entry.userId}), hashtext(${conversationId}))`;
+        await tx.notification.updateMany({
+            where: {
+                userId: entry.userId,
+                type: "NEW_MESSAGE",
+                superseded: false,
+                data: { path: ["conversationId"], equals: conversationId },
+            },
+            data: { superseded: true },
+        });
+        // A duplicate sourceEventId rolls back the whole transaction.
+        return tx.notification.create({ data: { ...entry, createdAt: new Date() } });
     });
 }
 
@@ -52,9 +75,18 @@ export async function findOwned(
     });
 }
 
+export async function clearUserNotifications(userId: string, allowedTypes: readonly NotificationType[]): Promise<number> {
+    // Keep source event IDs so redelivered events cannot recreate cleared alerts.
+    const result = await prisma.notification.updateMany({
+        where: { userId, type: { in: [...allowedTypes] }, superseded: false },
+        data: { superseded: true },
+    });
+    return result.count;
+}
+
 export async function markAllAsRead(userId: string, allowedTypes: readonly NotificationType[]): Promise<number> {
     const result = await prisma.notification.updateMany({
-        where: { userId, type: { in: [...allowedTypes] }, readAt: null },
+        where: { userId, type: { in: [...allowedTypes] }, readAt: null, superseded: false },
         data: { readAt: new Date() },
     });
     return result.count;
@@ -86,6 +118,7 @@ export async function listUserNotifications(
     return prisma.notification.findMany({
         where: {
             userId,
+            superseded: false,
             type: { in: [...allowedTypes] },
             ...(options.unread ? { readAt: null } : {}),
         },
@@ -109,6 +142,6 @@ export async function countUserUnreadNotifications(
     allowedTypes: readonly NotificationType[],
 ): Promise<number> {
     return prisma.notification.count({
-        where: { userId, type: { in: [...allowedTypes] }, readAt: null },
+        where: { userId, type: { in: [...allowedTypes] }, readAt: null, superseded: false },
     });
 }

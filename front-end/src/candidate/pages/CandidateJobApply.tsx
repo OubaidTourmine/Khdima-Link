@@ -5,11 +5,12 @@ import { Topbar } from '../../components/site/Topbar';
 import { Sidebar } from '../../components/site/Sidebar';
 import { useContext, useEffect, useState } from 'react';
 import { AuthContext } from '../../context/AuthContext';
-import { getSavedCvs, HIRING_BASE_URL, HiringRequestError, submitApplication, uploadCv } from '../services/applicationService';
+import { getSavedCvs, hasAppliedToJob, HIRING_BASE_URL, HiringRequestError, submitApplication, uploadCv } from '../services/applicationService';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
 import { getJobById } from '../services/jobsService';
 import CvSelector from '../components/ui/CvSelector';
 import { CvUploader } from '../components/ui/CvUploader';
+import { UploadProgress } from '../../components/ui/UploadProgress';
 import type { HiringCv } from '../types/application';
 
 export default function CandidateJobApply({
@@ -28,13 +29,17 @@ export default function CandidateJobApply({
   const [isCvLoading, setIsCvLoading] = useState(true);
   const [cvLoadError, setCvLoadError] = useState('');
   const [cvLoadAttempt, setCvLoadAttempt] = useState(0);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isApplicationCheckLoading, setIsApplicationCheckLoading] = useState(true);
+  const [applicationCheckError, setApplicationCheckError] = useState('');
+  const [applicationCheckAttempt, setApplicationCheckAttempt] = useState(0);
+  const [progress, setProgress] = useState<number | null>(null);
+  const isUploading = progress !== null;
   const [uploadError, setUploadError] = useState('');
 
   const selectedFileName = cvs.find((cv) => cv.id === selectedCvId)?.filename;
   const isSubmitting = submissionStatus === 'submitting';
   const isFinished = submissionStatus === 'submitted' || submissionStatus === 'duplicate';
-  const cvControlsDisabled = !userId || isCvLoading || isUploading || isSubmitting || isFinished;
+  const cvControlsDisabled = !userId || isCvLoading || isApplicationCheckLoading || Boolean(applicationCheckError) || isUploading || isSubmitting || isFinished;
 
   useEffect(() => {
     if (!userId) return;
@@ -57,6 +62,26 @@ export default function CandidateJobApply({
 
     return () => controller.abort();
   }, [userId, request, cvLoadAttempt]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const controller = new AbortController();
+    hasAppliedToJob(jobId, request, controller.signal)
+      .then((alreadyApplied) => {
+        if (!controller.signal.aborted && alreadyApplied) setSubmissionStatus('duplicate');
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setApplicationCheckError(error instanceof Error ? error.message : 'Could not check your application status.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsApplicationCheckLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [userId, jobId, request, applicationCheckAttempt]);
 
   useEffect(() => {
     let ignore = false;
@@ -117,19 +142,25 @@ export default function CandidateJobApply({
     setCvLoadAttempt((attempt) => attempt + 1);
   }
 
+  function retryApplicationCheck() {
+    setApplicationCheckError('');
+    setIsApplicationCheckLoading(true);
+    setApplicationCheckAttempt((attempt) => attempt + 1);
+  }
+
   async function handleNewCvUpload(file: File) {
     if (!userId || cvControlsDisabled) return;
 
     setUploadError('');
-    setIsUploading(true);
+    setProgress(0);
     try {
-      const cv = await uploadCv(file, request);
+      const cv = await uploadCv(file, request, setProgress);
       setCvs((current) => [...current.filter((saved) => saved.id !== cv.id), cv]);
       setSelectedCvId(cv.id);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'Could not upload the CV.');
     } finally {
-      setIsUploading(false);
+      setProgress(null);
     }
   }
 
@@ -226,7 +257,7 @@ export default function CandidateJobApply({
             />
 
             <CvUploader onUpload={handleNewCvUpload} disabled={cvControlsDisabled} />
-            {isUploading && <p role="status" className="mt-3 text-sm">Uploading CV…</p>}
+            {isUploading && <UploadProgress label="CV" percent={progress} />}
             {uploadError && <p role="alert" className="mt-3 text-sm text-red-600">{uploadError}</p>}
 
             {/* Application Note section */}
@@ -295,6 +326,14 @@ export default function CandidateJobApply({
                 <a href="/sign-in" className="font-semibold underline">Sign in</a> to submit an application.
               </p>
             )}
+            {isApplicationCheckLoading && <p role="status" className="mt-4 text-sm text-slate-600">Checking whether you have already applied…</p>}
+            {applicationCheckError && (
+              <p role="alert" className="mt-4 text-sm text-red-600">
+                {applicationCheckError}
+                <button type="button" onClick={retryApplicationCheck} className="ml-2 font-semibold underline">Retry</button>
+              </p>
+            )}
+            {submissionStatus === 'duplicate' && <p role="status" className="mt-4 text-sm text-slate-600">You have already applied to this job.</p>}
             {submissionError && <p role="alert" className="mt-4 text-sm text-red-600">{submissionError}</p>}
             {submissionStatus === 'submitted' && <p role="status" className="mt-4 font-semibold text-green-800">Application submitted.</p>}
 

@@ -22,6 +22,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setSessionState(nextSession);
     }
 
+    function updateUserName(userId: string, displayName: string) {
+        const [firstName, ...rest] = displayName.split(' ');
+        setSessionState(current => current?.user.id === userId ? {
+            ...current,
+            user: { ...current.user, firstName, lastName: rest.join(' ') },
+        } : current);
+    }
+
     function getSessionVersion() {
         return sessionVersionRef.current;
     }
@@ -82,6 +90,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             value={{
                 session,
                 setSession,
+                updateUserName,
                 getSessionVersion,
                 updateSessionFromRefresh,
             }}

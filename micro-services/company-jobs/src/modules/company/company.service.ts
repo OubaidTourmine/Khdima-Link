@@ -28,7 +28,7 @@ export async function getCompanyProfile(id: number) {
 
 export async function getMyCompanyProfile(identityUserId: string) {
     const profile = await findRecruiterCompanyProfile(identityUserId);
-    if (!profile) throw new MembershipError(404, "Company membership not found");
+    if (!profile) return { tag: null, profile: { company: null, membership: null } };
     return {
         tag: membershipTag(profile.membershipId),
         profile: { company: presentCompany(profile.company), membership: { role: profile.role } },

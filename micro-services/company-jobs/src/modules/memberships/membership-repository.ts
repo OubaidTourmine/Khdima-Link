@@ -2,6 +2,7 @@ import type { CompanyMember, Prisma } from "../../generated/prisma/client.js";
 import type { CompanyRole } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { closePendingInvitations } from "../invitations/invitation-repository.js";
+import { MembershipError } from "./membership-error.js";
 
 export function withRecruiterMembershipLock<T>(identityUserId: string, action: (db: Prisma.TransactionClient) => Promise<T>) {
     return prisma.$transaction(async db => {
@@ -41,6 +42,9 @@ export function countCompanyMembers(companyId: number, db: Prisma.TransactionCli
 
 export async function createCompanyMembership(companyId: number, identityUserId: string, role: CompanyRole, db: Prisma.TransactionClient, now = new Date()) {
     // Membership acquisition and invitation cleanup run under the recipient lock.
+    if (await db.deletedAccount.findUnique({ where: { identityUserId } })) {
+        throw new MembershipError(409, "Account has been deleted");
+    }
     const membership = await db.companyMember.create({ data: { companyId, identityUserId, role } });
     await closePendingInvitations(identityUserId, now, db);
     return membership;

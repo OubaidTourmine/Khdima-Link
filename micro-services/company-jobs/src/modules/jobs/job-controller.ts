@@ -189,8 +189,18 @@ export async function getJobs(req : Request, res :Response , next :NextFunction)
         });
         return;
     }
-    try{
-        const responseObject = await getPaginatedJobs(page , limit, search , location , workMode)
+    const { sort, order = "desc" } = req.query;
+    if (sort !== undefined && sort !== "createdAt" && sort !== "title") {
+        res.status(400).json({ error: "Invalid sort parameter" });
+        return;
+    }
+    if ((order !== "asc" && order !== "desc") || (sort === undefined && req.query.order !== undefined)) {
+        res.status(400).json({ error: "Invalid order parameter" });
+        return;
+    }
+    try {
+        const responseObject = await getPaginatedJobs(page, limit, search, location, workMode,
+            sort === undefined ? undefined : { field: sort, order });
         res.status(200).json(responseObject)
     }
     catch(error){

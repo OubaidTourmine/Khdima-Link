@@ -25,7 +25,9 @@ services:
   communication:
     build: ./micro-services/communication
     environment:
+      IDENTITY_SESSION_CHECK_URL: http://identity:3000/auth/me
       SERVICE_NAME: communication
+      IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       PORT: 3000
       RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64:?Copy Identity public key to .env}"
@@ -51,7 +53,9 @@ services:
   company-jobs:
     build: ./micro-services/company-jobs
     environment:
+      IDENTITY_SESSION_CHECK_URL: http://identity:3000/auth/me
       SERVICE_NAME: company-jobs
+      RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64}"
       COMPANY_JOBS_INTERNAL_TOKEN: "${COMPANY_JOBS_INTERNAL_TOKEN}"
       IDENTITY_SERVICE_URL: "${IDENTITY_SERVICE_URL:-http://identity:3000}"
@@ -78,7 +82,9 @@ services:
     volumes:
       - hiring_uploads:/app/uploads
     environment:
+      IDENTITY_SESSION_CHECK_URL: http://identity:3000/auth/me
       SERVICE_NAME: hiring
+      IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       COMMUNICATION_SERVICE_URL: http://communication:3000
       RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64}"
@@ -104,6 +110,7 @@ services:
   identity:
     build: ./micro-services/identity
     environment:
+      JOBS_SERVICE_URL: http://company-jobs:3000
       NODE_ENV: "${NODE_ENV:-development}"
       JWT_PRIVATE_KEY_B64: "${JWT_PRIVATE_KEY_B64:?Set JWT_PRIVATE_KEY_B64 in root .env}"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64:?Set JWT_PUBLIC_KEY_B64 in root .env}"
@@ -146,7 +153,9 @@ services:
   notification:
     build: ./micro-services/notification
     environment:
+      IDENTITY_SESSION_CHECK_URL: http://identity:3000/auth/me
       SERVICE_NAME: notification
+      IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       PORT: 3000
       DATABASE_URL: "postgresql://${NOTIFICATION_DB_USER:-notification}:${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}@khdimalinkdb:5432/${NOTIFICATION_DB:-khdimalink_notification}"
       RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"

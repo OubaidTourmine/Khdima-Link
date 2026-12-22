@@ -17,7 +17,7 @@ export async function lookupTeamMembers(req: Request, res: Response) {
 export async function lookupRecruiterByEmail(req: Request, res: Response) {
     const input = lookupBody.safeParse(req.body);
     if (!input.success) throw new HttpError(400, "Invalid recruiter email");
-    res.json(await requireActiveRecruiterByEmail(input.data.email));
+    res.json(await requireActiveRecruiterByEmail(input.data.email, req.get("X-Invitation-Lookup") === "1"));
 }
 
 export async function getRecruiterEligibility(req: Request, res: Response) {

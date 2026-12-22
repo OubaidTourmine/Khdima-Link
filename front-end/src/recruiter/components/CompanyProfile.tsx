@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import { JOBS_BASE_URL } from '../services/recruiterJobsService';
 import { Icon } from '../../components/ui/Icon';
 import { BackLink } from '../../components/ui/BackLink';
+import { UploadProgress } from '../../components/ui/UploadProgress';
 import { RecruiterPageHeading } from './ui/RecruiterPageHeading';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
 import { jsonBody, requireSuccess } from '../../services/apiResponse';
@@ -31,12 +33,12 @@ function companyWebsite(value: string) {
 function CompanyLogo({ name, logoUrl }: Pick<Company, 'name' | 'logoUrl'>) {
   const frame = 'size-20 shrink-0 rounded-2xl bg-primary-container ring-1 ring-outline-variant/20 shadow-sm';
   if (logoUrl) {
-    return <img src={logoUrl} alt="" className={`${frame} object-contain`} />;
+    return <img src={JOBS_BASE_URL + logoUrl} alt={`${name} logo`} className={`${frame} bg-white object-contain`} />;
   }
   return <CompanyInitials name={name} className={`${frame} text-2xl!`} />;
 }
 
-function CompanyFact({ icon, label, children }: { icon: string; label: string; children?: ReactNode }) {
+export function CompanyFact({ icon, label, children }: { icon: string; label: string; children?: ReactNode }) {
   return (
     <div className="relative min-w-0 pl-12">
       <dt className="text-xs font-semibold text-secondary">
@@ -51,22 +53,30 @@ function CompanyFact({ icon, label, children }: { icon: string; label: string; c
 }
 
 export function CompanyProfile({ company, canEdit }: { company: Company; canEdit: boolean }) {
-  const website = companyWebsite(company.website ?? '');
-  const about = company.description?.trim();
   return (
     <>
-      <header>
-        <RecruiterPageHeading title="Company Profile" description="View your company information." />
-      </header>
+      <RecruiterPageHeading title="Company Profile" description="View your company information." />
+      <CompanyDetails company={company} canEdit={canEdit} />
+      <a href={recruiterTeamPath} className={`${secondaryAction} lg:hidden`}>Team Management</a>
+    </>
+  );
+}
+
+export function CompanyDetails({ company, canEdit = false }: { company: Omit<Company, 'contactEmail'> & { contactEmail?: string | null }; canEdit?: boolean }) {
+  const website = companyWebsite(company.website ?? '');
+  const about = company.description?.trim();
+  const location = [company.city, company.country].filter(Boolean).join(', ');
+  return (
+    <>
       <section aria-labelledby="company-name" className={`${companyCard} flex flex-wrap items-start gap-5`}>
         <CompanyLogo name={company.name} logoUrl={company.logoUrl} />
         <div className="min-w-0 flex-1 basis-40">
           <h2 id="company-name" className="wrap-anywhere text-xl font-bold tracking-tight">{company.name}</h2>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-secondary">
             {company.industry && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true"><Icon name="business" className="text-base" /></span>{company.industry}</span>}
-            {[company.city, company.country].join(', ') && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true"><Icon name="location_on" className="text-base" /></span>{[company.city, company.country].join(', ')}</span>}
+            {location && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true"><Icon name="location_on" className="text-base" /></span>{location}</span>}
           </div>
-          {about && <p className="mt-2 line-clamp-1 wrap-anywhere text-sm text-secondary">{about}</p>}
+          {about && <p className="mt-2 whitespace-pre-line wrap-anywhere text-sm text-secondary">{about}</p>}
         </div>
         {canEdit && (
           <a href={recruiterCompanyEditPath} className={primaryAction}>
@@ -78,8 +88,8 @@ export function CompanyProfile({ company, canEdit }: { company: Company; canEdit
         <h2 id="company-information" className="border-b border-outline-variant/30 pb-4 text-xl font-bold tracking-tight">Company Information</h2>
         <dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <CompanyFact icon="business" label="Industry">{company.industry}</CompanyFact>
-          <CompanyFact icon="groups" label="Company Size">{company.companySize} employees</CompanyFact>
-          <CompanyFact icon="location_on" label="Location">{[company.city, company.country].join(', ')}</CompanyFact>
+          <CompanyFact icon="groups" label="Company Size">{company.companySize && `${company.companySize} employees`}</CompanyFact>
+          <CompanyFact icon="location_on" label="Location">{location}</CompanyFact>
           <CompanyFact icon="language" label="Website">
             {website ? (
               <a href={website.href} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 hover:underline">
@@ -87,10 +97,9 @@ export function CompanyProfile({ company, canEdit }: { company: Company; canEdit
               </a>
             ) : company.website}
           </CompanyFact>
-          <CompanyFact icon="mail" label="Contact Email">{company.contactEmail}</CompanyFact>
+          {company.contactEmail !== undefined && <CompanyFact icon="mail" label="Contact Email">{company.contactEmail}</CompanyFact>}
         </dl>
       </section>
-      <a href={recruiterTeamPath} className={`${secondaryAction} lg:hidden`}>Team Management</a>
     </>
   );
 }
@@ -107,6 +116,31 @@ export function EditCompanyProfile({ company, membershipTag }: { company: Compan
   const { request } = useAuthenticatedApi(workspaceApi);
   const { run, busy, error } = useWorkspaceAction();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [logoUrl, setLogoUrl] = useState(company.logoUrl);
+  const [logoStatus, setLogoStatus] = useState('');
+  const [logoProgress, setLogoProgress] = useState(0);
+  const logoUpload = useWorkspaceAction();
+  const pending = busy || logoUpload.busy;
+
+  function uploadLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || pending) return;
+    setLogoStatus('');
+    setLogoProgress(0);
+    void logoUpload.run(async () => {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024) {
+        throw new Error('Choose a non-empty PNG, JPEG or WebP image up to 2 MB.');
+      }
+      const response = await requireSuccess(await request('/companies/me/logo', {
+        method: 'PUT', headers: { 'Content-Type': file.type }, body: file,
+        onUploadProgress: setLogoProgress,
+      }));
+      const result: { logoUrl: string } = await response.json();
+      setLogoUrl(`${result.logoUrl}?v=${Date.now()}`);
+      setLogoStatus('Company logo saved.');
+    });
+  }
 
   function deleteCompany() {
     if (!membershipTag) return;
@@ -121,6 +155,7 @@ export function EditCompanyProfile({ company, membershipTag }: { company: Compan
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim();
     void run(async () => {
@@ -144,8 +179,22 @@ export function EditCompanyProfile({ company, membershipTag }: { company: Compan
         <RecruiterPageHeading title="Edit Company Profile" description="Update your company information." />
       </header>
       <form onSubmit={submit} className="space-y-6">
-        <fieldset disabled={busy} className={companyCard}>
+        <fieldset disabled={pending} className={companyCard}>
           <CompanySectionHeading icon="business">Company Details</CompanySectionHeading>
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <CompanyLogo name={company.name} logoUrl={logoUrl} />
+            <div>
+              <label className={`${secondaryAction} cursor-pointer focus-within:ring-2 focus-within:ring-primary`}>
+                <span aria-hidden="true"><Icon name="photo_camera" /></span>
+                {logoUpload.busy ? 'Uploading…' : logoUrl ? 'Change Logo' : 'Upload Logo'}
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={uploadLogo} />
+              </label>
+              <p className="mt-2 text-xs text-secondary">PNG, JPEG or WebP up to 2 MB. The logo saves immediately.</p>
+              {logoUpload.busy && <UploadProgress label="company logo" percent={logoProgress} />}
+              {logoStatus && <p role="status" className="mt-1 text-sm text-primary">{logoStatus}</p>}
+              <WorkspaceError>{logoUpload.error}</WorkspaceError>
+            </div>
+          </div>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <CompanyField label="Company Name *"><input name="name" className={fieldStyle} defaultValue={company.name} autoComplete="organization" required maxLength={120} /></CompanyField>
             <CompanyField label="Industry">
@@ -170,14 +219,14 @@ export function EditCompanyProfile({ company, membershipTag }: { company: Compan
         <WorkspaceError>{error}</WorkspaceError>
         <footer className="flex flex-wrap justify-end gap-3">
           <a href={recruiterCompanyPath} className={secondaryAction}>Cancel</a>
-          <button type="submit" className={primaryAction} disabled={busy}>
+          <button type="submit" className={primaryAction} disabled={pending}>
             <span aria-hidden="true"><Icon name="check" className="text-base" /></span> {busy ? 'Saving…' : 'Save Changes'}
           </button>
         </footer>
       </form>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/30 pt-5">
         <p id="company-delete-status" className="text-sm text-secondary">Deleting the company removes access for its team members.</p>
-        <button type="button" onClick={() => setConfirmingDelete(true)} disabled={busy || !membershipTag} aria-describedby="company-delete-status"
+        <button type="button" onClick={() => setConfirmingDelete(true)} disabled={pending || !membershipTag} aria-describedby="company-delete-status"
           className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-error/30 px-5 py-2 text-sm font-semibold text-error transition-colors hover:bg-error-container/40 disabled:cursor-not-allowed disabled:opacity-50">
           <span aria-hidden="true"><Icon name="delete" className="text-base" /></span>
           Delete Company

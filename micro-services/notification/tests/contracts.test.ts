@@ -97,6 +97,7 @@ describe("notification event contracts", () => {
         expect(validateNotificationEvent(event)).toEqual({ valid: true, value: event });
         expect(buildNotification(event)).toEqual([{
             userId: userB,
+            sourceUserId: userA,
             type: "NEW_MESSAGE",
             title: "New Message",
             body: "Ada sent you a message.",
@@ -109,6 +110,7 @@ describe("notification event contracts", () => {
         const submitted = buildNotification(events[0]!);
         expect(submitted).toEqual([{
             userId: userB,
+            sourceUserId: userA,
             type: "NEW_APPLICATION",
             title: "New Application",
             body: "Ada applied for Engineer.",
@@ -136,12 +138,17 @@ describe("notification event contracts", () => {
             sourceEventId: "22222222-2222-4222-8222-222222222222",
         });
 
-        expect(buildNotification(events[3]!)).toEqual([]);
-        expect(buildNotification(events[4]!)).toEqual([]);
+        expect(buildNotification(events[3]!)).toMatchObject([{
+            userId: userA, type: "APPLICATION_ACCEPTED", data: { applicationId: "app-1" }, sourceEventId: eventId,
+        }]);
+        expect(buildNotification(events[4]!)).toMatchObject([{
+            userId: userA, type: "APPLICATION_REJECTED", data: { applicationId: "app-1" }, sourceEventId: eventId,
+        }]);
 
         const candidateMessage = buildNotification(events[5]!)[0]!;
         expect(candidateMessage).toEqual({
             userId: userB,
+            sourceUserId: userA,
             type: "NEW_MESSAGE",
             title: "New Message",
             body: "Ada sent you a message.",

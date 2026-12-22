@@ -34,7 +34,7 @@ export async function startEnrollment(userId: string) {
     if (user.mfaEnabledAt) throw new HttpError(409, "Two-factor authentication is already enabled");
     const enrollment = createTotpEnrollment(user.email);
     await prisma.user.update({
-        where: { id: userId },
+        where: { id: userId, status: "ACTIVE" },
         data: { pendingTotpSecretEncrypted: encryptTotpSecret(enrollment.secret) },
     });
     return { secret: enrollment.secret, otpauthUrl: enrollment.uri };
@@ -53,7 +53,7 @@ export async function enable(userId: string, code: string) {
     try {
         await prisma.$transaction(async (tx) => {
             const activated = await tx.user.updateMany({
-                where: { id: userId, mfaEnabledAt: null, pendingTotpSecretEncrypted: user.pendingTotpSecretEncrypted },
+                where: { id: userId, status: "ACTIVE", mfaEnabledAt: null, pendingTotpSecretEncrypted: user.pendingTotpSecretEncrypted },
                 data: {
                     totpSecretEncrypted: user.pendingTotpSecretEncrypted,
                     pendingTotpSecretEncrypted: null,
@@ -81,6 +81,10 @@ async function consumeProof(
     user: { id: string; totpSecretEncrypted: string | null; totpLastUsedStep: bigint | null; mfaEnabledAt: Date | null },
     code: string,
 ) {
+    const [account] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status FROM "User" WHERE id = ${user.id} FOR UPDATE
+    `;
+    if (account?.status !== "ACTIVE") throw new HttpError(401, "Inactive or invalid account");
     if (!user.mfaEnabledAt) throw new HttpError(409, "Two-factor authentication is not enabled");
     if (/^\d{6}$/.test(code) && user.totpSecretEncrypted) {
         const step = verifyTotp(decryptTotpSecret(user.totpSecretEncrypted), code, user.totpLastUsedStep);
@@ -110,12 +114,14 @@ export async function createLoginChallenge(userId: string) {
     const token = generateRefreshToken();
     const now = new Date();
     await prisma.mfaChallenge.deleteMany({ where: { expiresAt: { lte: now } } });
-    await prisma.mfaChallenge.create({
-        data: {
-            userId,
-            tokenHash: hashToken(token),
-            expiresAt: new Date(now.getTime() + MFA_CHALLENGE_TTL_MS),
-        },
+    await prisma.$transaction(async tx => {
+        const [account] = await tx.$queryRaw<{ status: string }[]>`
+            SELECT status FROM "User" WHERE id = ${userId} FOR UPDATE
+        `;
+        if (account?.status !== "ACTIVE") throw new HttpError(401, "Inactive or invalid account");
+        await tx.mfaChallenge.create({
+            data: { userId, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + MFA_CHALLENGE_TTL_MS) },
+        });
     });
     return { mfaRequired: true as const, challengeToken: token };
 }

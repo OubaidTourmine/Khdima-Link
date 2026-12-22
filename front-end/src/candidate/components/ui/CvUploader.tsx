@@ -19,6 +19,11 @@ export function CvUploader ({onUpload, disabled}: CvUploderProps) {
       return;
     }
 
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setError('Choose a non-empty PDF file of 5 MB or less.');
+      return;
+    }
+
     setError(null);
     onUpload(file);
   }

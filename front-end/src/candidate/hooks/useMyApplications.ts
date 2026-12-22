@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { useLatestNotificationId } from '../../hooks/useNotifications';
+import { isApplicationOutcome } from '../../utils/notificationPath';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
 import { getMyApplications, HIRING_BASE_URL } from '../services/applicationService';
 import type { ApplicationRecord } from '../types/application';
 
 export function useMyApplications(applicationId?: string) {
   const { request } = useAuthenticatedApi(HIRING_BASE_URL);
+  const outcomeId = useLatestNotificationId(item => isApplicationOutcome(item.type)
+    && (!applicationId || String(item.data?.applicationId) === applicationId));
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -34,7 +38,7 @@ export function useMyApplications(applicationId?: string) {
       controller.abort();
       window.removeEventListener('focus', load);
     };
-  }, [request, applicationId, attempt]);
+  }, [request, applicationId, attempt, outcomeId]);
 
   function retry() {
     setIsLoading(true);

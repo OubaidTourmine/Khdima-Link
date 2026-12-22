@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 
 type SearchFiltersProps<T extends string> = {
@@ -6,13 +7,14 @@ type SearchFiltersProps<T extends string> = {
     placeholder: string;
     filterLabel: string;
     grouped?: boolean;
+    children?: ReactNode;
     options: readonly { value: T; label: string }[];
     selected: T;
     onSelect: (value: T) => void;
 };
 
 export function SearchFilters<T extends string>({
-    search, onSearch, placeholder, filterLabel, options, selected, onSelect, grouped = false,
+    search, onSearch, placeholder, filterLabel, options, selected, onSelect, grouped = false, children,
 }: SearchFiltersProps<T>) {
     const groupStyle = grouped
         ? 'gap-1.5 rounded-xl bg-surface-container p-1.5 sm:self-start xl:self-center'
@@ -49,6 +51,7 @@ export function SearchFilters<T extends string>({
                     </button>
                 ))}
             </div>
+            {children}
         </div>
     );
 }
