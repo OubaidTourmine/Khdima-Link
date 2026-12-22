@@ -107,8 +107,8 @@ describe("EdDSA socket authentication and notification delivery", () => {
         const publicNotification = {
             id: "33333333-3333-4333-8333-333333333333",
             type: "NEW_MESSAGE",
-            title: "New message from Ada",
-            body: "Ada: Hi",
+            title: "New Message",
+            body: "Ada sent you a message.",
             data: { conversationId: "conversation-1" },
             readAt: null,
             createdAt: new Date("2026-01-02T03:04:05.000Z"),
@@ -122,6 +122,14 @@ describe("EdDSA socket authentication and notification delivery", () => {
         await vi.waitFor(() => expect(receivedByB).toHaveLength(1));
         expect(received[0]).toEqual({ ...publicNotification, createdAt: publicNotification.createdAt.toISOString() });
         expect(receivedByB[0]).toMatchObject({ id: "44444444-4444-4444-8444-444444444444" });
+        expect(received[0]).toMatchObject({
+            id: publicNotification.id,
+            type: publicNotification.type,
+            title: publicNotification.title,
+            body: publicNotification.body,
+            data: publicNotification.data,
+            createdAt: publicNotification.createdAt.toISOString(),
+        });
         expect(Object.keys(received[0] as object).sort()).toEqual(["body", "createdAt", "data", "id", "readAt", "title", "type"]);
         expect(received[0]).not.toHaveProperty("userId");
         expect(received[0]).not.toHaveProperty("sourceEventId");

@@ -183,6 +183,12 @@ Optional values and defaults:
 | `IDENTITY_DISPLAY_NAMES_TOKEN` | unset | Service bearer token shared with Communication for participant names |
 | `IDENTITY_RECRUITER_LOOKUP_TOKEN` | unset | Service bearer token shared with Company & Jobs for recruiter eligibility |
 
+### Internal team member lookup
+
+`POST /internal/recruiters/team-members` accepts a JSON object with `userIds`, an array of 1–1,000 Identity UUIDs. It requires the Company & Jobs service credential in `Authorization: Bearer <token>` using `IDENTITY_RECRUITER_LOOKUP_TOKEN`. The response is `200 {"users":[{"id":"cb926f91-66d6-4dff-9cc1-6ada4a5d8c3a","firstName":"Sara","lastName":"Amrani","email":"sara@company.com"}]}`. Unknown IDs are omitted. Company & Jobs verifies company ownership and selects the member IDs before it calls this endpoint. Responses use `Cache-Control: no-store`.
+
+Keep `IDENTITY_RECRUITER_LOOKUP_TOKEN` distinct from `IDENTITY_DISPLAY_NAMES_TOKEN`. The chat lookup at `POST /internal/users/display-names` continues to return IDs and names.
+
 ### Docker Compose
 
 From the repository root, supply `IDENTITY_DATABASE_URL`, `JWT_PRIVATE_KEY_B64`, and `JWT_PUBLIC_KEY_B64` through the shell or an untracked Compose environment file. `IDENTITY_DATABASE_URL` must point to a PostgreSQL database reachable from the container. Use the database's network hostname instead of `localhost`. Compose uses externally provisioned databases. The JWT private key is passed only to Identity.

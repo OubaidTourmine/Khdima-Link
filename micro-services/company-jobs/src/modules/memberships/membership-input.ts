@@ -22,3 +22,10 @@ export function parseCompanyRole(value: unknown): CompanyRole {
     if (value !== "OWNER" && value !== "RECRUITER") throw new MembershipError(400, "Invalid company role");
     return value;
 }
+
+export function parseMembershipPrecondition(tag: string | undefined) {
+    if (tag !== undefined && !/^"[A-Za-z0-9_-]{43}"$/.test(tag)) {
+        throw new MembershipError(400, "Invalid membership precondition");
+    }
+    return tag;
+}

@@ -6,6 +6,7 @@ import {
     getCompanyJobOwnership,
     getCompanyJobs,
     getJobSummaries,
+    getJobNotificationSummary,
     createRecruiterJobHandler,
     getRecruiterJobByIdHandler,
     listRecruiterJobsHandler,
@@ -30,6 +31,7 @@ internalJobRouter.get("/:companyId/jobs/:jobId", getCompanyJobOwnership);
 
 export const internalJobSummaryRouter = Router();
 internalJobSummaryRouter.post("/summaries", requireInternalService, json({ limit: "50kb" }), getJobSummaries);
+internalJobSummaryRouter.get("/:jobId/notification-summary", requireInternalService, getJobNotificationSummary);
 
 export const recruiterJobRouter = Router();
 recruiterJobRouter.use(json({ limit: "100kb" }));

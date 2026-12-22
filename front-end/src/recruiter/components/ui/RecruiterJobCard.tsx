@@ -59,7 +59,7 @@ export function RecruiterJobCard({ job, onEdit, onAction, disabled, pending }: R
         </span>
       </RecruiterJobCardSummary>
 
-      <div className="flex flex-wrap items-center gap-2 lg:max-w-[55%] lg:justify-end">
+      <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:grow max-sm:[&>*]:px-3 lg:max-w-[55%] lg:justify-end">
         {job.status !== 'CLOSED' && (
           <button
             type="button"

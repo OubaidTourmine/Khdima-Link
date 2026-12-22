@@ -13,11 +13,13 @@ import type { ApplicationStatus } from "../src/generated/prisma/enums.js";
 
 const databaseUrl = process.env.HIRING_TEST_DATABASE_URL;
 assert(databaseUrl, "Set HIRING_TEST_DATABASE_URL to a disposable, migrated Hiring database");
+assert(decodeURIComponent(new URL(databaseUrl).pathname).toLowerCase().includes("test"), "Refusing to run Hiring tests: database name must contain 'test'");
 process.env.DATABASE_URL = databaseUrl;
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const recruiterUserId = randomUUID();
 const otherRecruiterUserId = randomUUID();
+const membershipIds = new Map([[recruiterUserId, randomUUID()], [otherRecruiterUserId, randomUUID()]]);
 
 function signIdentityToken(userId: string, role: "CANDIDATE" | "RECRUITER") {
     return new SignJWT({ role })
@@ -134,6 +136,9 @@ async function createStatusFixture(status: ApplicationStatus, assignedRecruiter:
         data: {
             candidateId, jobId, cvId: cv.id, status,
             recruiterUserId: assignedRecruiter, applicationNote: "Status update fixture",
+            recruiterMembershipId: assignedRecruiter ? membershipIds.get(assignedRecruiter) : null,
+            recruiterCompanyId: assignedRecruiter ? companyId : null,
+            assignmentState: assignedRecruiter ? "ASSIGNED" : "UNASSIGNED",
         },
     });
 }
@@ -216,7 +221,10 @@ before(async () => {
                     res.writeHead(200).end(JSON.stringify({ companyId: discoveredCompanyId }));
                 }
             } else if (Number(membership?.[1]) === companyId) {
-                res.writeHead(200).end(JSON.stringify({ companyId, identityUserId: subject, role: "RECRUITER", canRecruit }));
+                res.writeHead(200).end(JSON.stringify({
+                    companyId, identityUserId: subject, role: "RECRUITER", canRecruit,
+                    membershipId: membershipIds.get(subject), eligibleForAssignmentBackfill: false,
+                }));
             } else {
                 res.writeHead(404).end();
             }
@@ -940,7 +948,9 @@ test("shortlists an under-review application and stores the authenticated recrui
             },
         });
         const after = await prisma.application.findUniqueOrThrow({ where: { id: before.id } });
-        assert.deepEqual(after, { ...before, status: "SHORTLISTED", recruiterUserId, updatedAt: after.updatedAt });
+        assert.deepEqual(after, { ...before, status: "SHORTLISTED", recruiterUserId,
+            recruiterMembershipId: membershipIds.get(recruiterUserId), recruiterCompanyId: companyId, updatedAt: after.updatedAt,
+            assignmentState: "ASSIGNED", assignmentVersion: before.assignmentVersion + (assignment ? 0 : 1) });
         assert.deepEqual(await readStatusHistory(before.id), [{
             applicationId: before.id, fromStatus: "UNDER_REVIEW", toStatus: "SHORTLISTED", changedBy: String(recruiterUserId),
         }]);
@@ -963,7 +973,8 @@ test("rejects under-review, shortlisted, and interview applications while preser
             },
         });
         const after = await prisma.application.findUniqueOrThrow({ where: { id: before.id } });
-        assert.deepEqual(after, { ...before, status: "REJECTED", updatedAt: after.updatedAt });
+        assert.deepEqual(after, { ...before, status: "REJECTED", updatedAt: after.updatedAt,
+            assignmentState: "CLOSED", assignmentVersion: before.assignmentVersion + 1 });
         assert.deepEqual(await readStatusHistory(before.id), [{
             applicationId: before.id, fromStatus: from, toStatus: "REJECTED", changedBy: String(recruiterUserId),
         }]);
@@ -1093,7 +1104,9 @@ test("only one recruiter can win two concurrent shortlist requests", { timeout: 
         else assert.deepEqual(body, { error: "Application changed before it could be updated" });
     }
     const after = await prisma.application.findUniqueOrThrow({ where: { id: before.id } });
-    assert.deepEqual(after, { ...before, status: "SHORTLISTED", recruiterUserId: winner, updatedAt: after.updatedAt });
+    assert.deepEqual(after, { ...before, status: "SHORTLISTED", recruiterUserId: winner,
+        recruiterMembershipId: membershipIds.get(winner), recruiterCompanyId: companyId, updatedAt: after.updatedAt,
+        assignmentState: "ASSIGNED", assignmentVersion: before.assignmentVersion + 1 });
     assert.deepEqual(await readStatusHistory(before.id), [{
         applicationId: before.id, fromStatus: "UNDER_REVIEW", toStatus: "SHORTLISTED", changedBy: String(winner),
     }]);
@@ -1140,7 +1153,9 @@ test("the assigned recruiter can advance through interview and acceptance exactl
             },
         });
         const after = await prisma.application.findUniqueOrThrow({ where: { id: before.id } });
-        assert.deepEqual(after, { ...before, status, updatedAt: after.updatedAt });
+        assert.deepEqual(after, { ...before, status, updatedAt: after.updatedAt,
+            assignmentState: status === "ACCEPTED" ? "CLOSED" : "ASSIGNED",
+            assignmentVersion: before.assignmentVersion + (status === "ACCEPTED" ? 1 : 0) });
 
         const repeat = await patchStatus(before.id, { status });
         assert.equal(repeat.status, 409);
@@ -1191,5 +1206,6 @@ test("acceptance and rejection cannot both win concurrent decisions", { timeout:
     assert.equal((await winner.json()).application.status, status);
     assert.deepEqual(await loser.json(), { error: "Application changed before it could be updated" });
     const after = await prisma.application.findUniqueOrThrow({ where: { id: before.id } });
-    assert.deepEqual(after, { ...before, status, updatedAt: after.updatedAt });
+    assert.deepEqual(after, { ...before, status, updatedAt: after.updatedAt,
+        assignmentState: "CLOSED", assignmentVersion: before.assignmentVersion + 1 });
 });

@@ -20,11 +20,11 @@ export function JobDetails({ job, onApply }: JobDetailsProps) {
   const responsibilities = job.responsibilities ?? [];
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-3xl border border-outline-variant/40 bg-surface-container-lowest p-6 shadow-sm sm:p-8">
+    <div className="space-y-6 wrap-anywhere">
+      <section className="rounded-3xl border border-outline-variant/40 bg-surface-container-lowest p-4 shadow-sm sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-start gap-5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-inverse-surface text-2xl font-bold text-inverse-on-surface shadow-md">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-inverse-surface text-xl font-bold text-inverse-on-surface shadow-md sm:size-16 sm:rounded-2xl sm:text-2xl">
               {job.company.charAt(0).toUpperCase()}
             </div>
 
@@ -33,7 +33,7 @@ export function JobDetails({ job, onApply }: JobDetailsProps) {
                 <span className="font-bold text-on-surface">{job.company}</span>
               </div>
 
-              <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">
+              <h1 className="mt-2 text-2xl font-bold tracking-tight sm:mt-3 sm:text-4xl xl:text-5xl">
                 {job.title}
               </h1>
 
@@ -48,7 +48,7 @@ export function JobDetails({ job, onApply }: JobDetailsProps) {
           <a
             href={applyPath}
             onClick={handleApply}
-            className="flex min-h-12 items-center justify-center rounded-xl bg-primary-container px-7 font-bold text-on-primary-container transition hover:bg-primary-fixed-dim"
+            className="flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-primary-container px-7 font-bold text-black transition hover:bg-primary-fixed-dim"
           >
             Apply now
           </a>
@@ -109,14 +109,6 @@ export function JobDetails({ job, onApply }: JobDetailsProps) {
 
         )}
       </section>
-
-      <a
-        href={applyPath}
-        onClick={handleApply}
-        className="flex min-h-12 items-center justify-center rounded-xl bg-primary-container px-7 font-bold text-on-primary-container transition hover:bg-primary-fixed-dim"
-      >
-        Apply now
-      </a>
 
     </div>
   );

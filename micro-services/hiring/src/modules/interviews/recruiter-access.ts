@@ -6,8 +6,9 @@ export async function assertCanManageApplication(
   recruiterId: string,
   application: { id: number; jobId: number },
 ): Promise<void> {
-  const current = await findAuthorizedApplication(recruiterId, application.id);
-  if (current.jobId !== application.jobId || current.recruiterUserId !== recruiterId) {
+  const { application: current, membership } = await findAuthorizedApplication(recruiterId, application.id);
+  if (current.jobId !== application.jobId || current.recruiterUserId !== recruiterId ||
+      (current.recruiterMembershipId !== null && current.recruiterMembershipId !== membership.membershipId)) {
     throw new AppError(404, "Application not found");
   }
 }

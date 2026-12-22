@@ -1,4 +1,3 @@
-import { ApplicationMessageLink } from '../../../components/ui/ApplicationMessageLink';
 import { Icon } from '../../../components/ui/Icon';
 import type { ApplicationRecord, ApplicationStatus } from '../../types/application';
 
@@ -47,7 +46,6 @@ export function ApplicationCard({ application }: ApplicationCardProps) {
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          <ApplicationMessageLink role="candidate" applicationId={application.id} status={application.status} />
           <a
             href={`/candidate/applications/${application.id}`}
             className="inline-flex w-full shrink-0 items-center justify-center rounded-xl bg-primary-container px-5 py-2.5 text-sm font-bold text-on-surface transition-colors hover:bg-primary-fixed-dim motion-reduce:transition-none sm:w-auto"

@@ -1,3 +1,4 @@
+import { navigate } from '../utils/navigation';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { CHAT_BASE_URL, getConversations, getMessages, getUnreadCount, markAsRead } from '../services/chat';
@@ -32,7 +33,8 @@ export function useChat(startApplicationId: number | null) {
     const selected = conversations.find(item => item.applicationId === applicationId);
     const id = selected?.id;
     const messages = thread && thread.applicationId === applicationId ? thread.messages : [];
-    const ready = joined === applicationId && !!selected;
+    const isConnected = joined === applicationId;
+    const canSend = isConnected && selected?.canSend === true;
     const last = messages.at(-1);
 
     // Discover new rooms and keep the badge up to date even for rooms not yet joined.
@@ -98,6 +100,7 @@ export function useChat(startApplicationId: number | null) {
             // REST handles expired credentials and updates the session, reconnecting the socket.
             if (!socket.active) refresh(n => n + 1);
         });
+        socket.on('chat:permissions-changed', () => refresh(n => n + 1));
         socket.on('chat:message', message => {
             if (message.applicationId !== applicationId) return;
             setThread(old => ({
@@ -157,11 +160,17 @@ export function useChat(startApplicationId: number | null) {
 
     async function send(text: string) {
         const socket = socketRef.current;
-        if (!socket?.connected || !ready || !applicationId || !session) return false;
+        if (!socket?.connected || !canSend || !applicationId || !session) return false;
         try {
             const result = await socket.timeout(10000).emitWithAck('chat:send', { applicationId, text });
             if (socketRef.current !== socket) return false;
             if (!result.ok) {
+                if (result.readOnly) {
+                    setConversations(items => items.map(item =>
+                        item.applicationId === applicationId ? { ...item, canSend: false } : item
+                    ));
+                    return 'read-only' as const;
+                }
                 setConnectionError(result.error);
                 refresh(n => n + 1);
                 return false;
@@ -180,6 +189,14 @@ export function useChat(startApplicationId: number | null) {
 
     function open(next: number | null) {
         if (next === applicationId) return;
+        // Keep a notification deep link in sync when switching threads manually.
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('applicationId')) {
+            if (next === null) url.searchParams.delete('applicationId');
+            else url.searchParams.set('applicationId', String(next));
+            navigate(url.pathname + url.search, { replace: true });
+            return;
+        }
         setJoined(undefined);
         setThread(undefined);
         setHistoryError(false);
@@ -190,7 +207,7 @@ export function useChat(startApplicationId: number | null) {
 
     return {
         conversations, unread, loading, listError, selected, applicationId, messages,
-        ready, open, send, connectionError, historyError, readError,
+        isConnected, canSend, open, send, connectionError, historyError, readError,
         loadingHistory: !!selected && thread?.applicationId !== applicationId && !historyError,
         retry: () => retry(n => n + 1),
     };

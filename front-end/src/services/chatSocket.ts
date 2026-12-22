@@ -2,9 +2,10 @@ import { io, type Socket } from 'socket.io-client';
 import { CHAT_BASE_URL } from './chat';
 import type { ApiMessage } from '../types/chat';
 
-type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
+type Result<T> = ({ ok: true } & T) | { ok: false; error: string; readOnly?: boolean };
 type Receipt = Pick<ApiMessage, 'id' | 'createdAt'>;
 type ServerEvents = {
+    'chat:permissions-changed': () => void;
     'chat:message': (message: ApiMessage & { applicationId: number }) => void;
 };
 type ClientEvents = {

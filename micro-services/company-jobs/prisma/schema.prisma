@@ -33,21 +33,94 @@ enum JobType {
   CONTRACT
   INTERNSHIP
 }
+
+enum CompanyInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
 model Company {
-  id   Int    @id @default(autoincrement())
-  name String
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+  industry    String?
+  companySize String?
+  country     String?
+  city        String?
+  website     String?
+  contactEmail String?
+  foundedYear Int?
+  linkedinUrl String?
+  deletedAt   DateTime?
 
   jobs Job[]
   members CompanyMember[]
+  invitations CompanyInvitation[]
+  logo CompanyLogo?
+}
+
+model CompanyLogo {
+  companyId Int     @id
+  mediaType String
+  content   Bytes
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model CompanyInvitation {
+  id              String                  @id @default(uuid()) @db.Uuid
+  companyId       Int
+  recruiterUserId String                  @db.Uuid
+  invitedByUserId String                  @db.Uuid
+  status          CompanyInvitationStatus @default(PENDING)
+  createdAt       DateTime                @default(now())
+  expiresAt       DateTime
+  respondedAt     DateTime?
+  company         Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // The SQL migration adds a partial unique index for pending invitations.
+  @@index([companyId, createdAt])
+  @@index([recruiterUserId, status])
 }
 
 model CompanyMember {
   companyId      Int
   identityUserId String      @unique @db.Uuid
+  membershipId   String      @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // NULL identifies memberships that existed before the departure cutover.
+  joinedAt       DateTime?   @default(now())
   role           CompanyRole
   company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@id([companyId, identityUserId])
+}
+
+model MembershipDeparture {
+  membershipId   String      @id @db.Uuid
+  companyId      Int
+  identityUserId String      @db.Uuid
+  actorUserId    String      @db.Uuid
+  role           CompanyRole
+  departedAt     DateTime
+}
+
+model MembershipOutbox {
+  id            String   @id @default(uuid()) @db.Uuid
+  membershipId  String   @unique @db.Uuid
+  eventType     String
+  payload       Json
+  createdAt     DateTime
+  deliveredAt   DateTime?
+  attemptCount  Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseUntil    DateTime?
+  claimToken    String?  @db.Uuid
+  lastError     String?
+
+  @@index([deliveredAt, createdAt])
+  @@index([nextAttemptAt, createdAt], map: "MembershipOutbox_due_idx")
 }
 
 model Job {

@@ -3,6 +3,7 @@ import { handleInternalLink } from './utils/navigation';
 import { Home } from './pages/Home';
 import { SignUp } from './pages/SignUp';
 import { SignIn } from './pages/SignIn';
+import { fortyTwoError } from './services/fortyTwo';
 import { PrivacyPolicy } from './pages/legal-support/privacyPolicy';
 import { TermsOfService } from './pages/legal-support/TermsofService';
 import { HelpFAQ } from './pages/legal-support/HelpFAQ';
@@ -16,11 +17,15 @@ import { RecruiterInterviewDetailsPage } from './recruiter/pages/InterviewDetail
 import { ProtectedRoute } from './components/site/ProtectedRoute';
 
 import { CandidateApplications } from './candidate/pages/CandidateApplications';
+import { CandidateProfile } from './candidate/pages/CandidateProfile';
 import { CandidateApplicationDetails } from './candidate/pages/CandidateApplicationDetails';
 import { CandidateJobs } from './candidate/pages/CandidateJobs';
 import { CandidateJobDetails } from './candidate/pages/CandidateJobDetails';
 import CandidateJobApply from './candidate/pages/CandidateJobApply';
 import { RecruiterJobs } from './recruiter/pages/RecruiterJobs';
+import { RecruiterCompanyWorkspace } from './recruiter/pages/RecruiterCompanyWorkspace';
+import { companyInvitationsPath, createCompanyPath } from './recruiter/pages/RecruiterSetup';
+import { recruiterCompanyEditPath, recruiterCompanyPath, recruiterSetupPath, recruiterTeamPath } from './recruiter/services/recruiterWorkspace';
 import { RecruiterJobApplicants } from './recruiter/pages/RecruiterJobApplicants';
 import { RecruiterApplications } from './recruiter/pages/RecruiterApplications';
 import { RecruiterApplicationDetails } from './recruiter/pages/RecruiterApplicationDetails';
@@ -45,12 +50,27 @@ function App() {
   }, []);
   if (pathName === '/sign-in')
     return <SignIn />
+  // AuthProvider has already tried to restore the HttpOnly cookie on page load.
+  if (pathName === '/oauth/callback')
+    return <SignIn initialError="Could not restore your 42 session. Please sign in again." />
+  if (pathName === '/login') {
+    const error = new URLSearchParams(window.location.search).get('error');
+    return <SignIn initialError={error ? fortyTwoError(error) : ''} />;
+  }
   if (pathName === '/sign-up')
     return <SignUp />
   if (pathName === '/privacy-policy') return <PrivacyPolicy />;
   if (pathName === '/terms') return <TermsOfService />;
   if (pathName === '/help-faq') return <HelpFAQ />;
   if (pathName === '/contact-us') return <ContactUs />;
+
+  if (pathName === '/candidate/profile' || pathName === '/candidate/profile/edit') {
+    return (
+      <ProtectedRoute allowedRole="CANDIDATE">
+        <CandidateProfile key={pathName} editing={pathName === '/candidate/profile/edit'} />
+      </ProtectedRoute>
+    );
+  }
 
   if (pathName === '/candidate/messages') {
     return (
@@ -75,7 +95,7 @@ function App() {
 
     return (
       <ProtectedRoute allowedRole="CANDIDATE">
-        <InterviewDetails interviewId={interviewId} />
+        <InterviewDetails key={interviewId} interviewId={interviewId} />
       </ProtectedRoute>
     );
   }
@@ -83,6 +103,14 @@ function App() {
     return (
       <ProtectedRoute allowedRole="RECRUITER">
         <RecruiterMessages />
+      </ProtectedRoute>
+    );
+  }
+
+  if ([recruiterSetupPath, createCompanyPath, companyInvitationsPath, recruiterCompanyPath, recruiterCompanyEditPath, recruiterTeamPath].includes(pathName)) {
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterCompanyWorkspace path={pathName} />
       </ProtectedRoute>
     );
   }
@@ -123,7 +151,7 @@ function App() {
 
   if (pathName === '/candidate/jobs') {
     return (
-      <ProtectedRoute allowedRole="CANDIDATE" signInPath="/sign-in?next=/candidate/jobs">
+      <ProtectedRoute allowedRole="CANDIDATE">
         <CandidateJobs />
       </ProtectedRoute>
     );
@@ -139,6 +167,14 @@ function App() {
         ) : (
           <CandidateJobDetails jobId={jobId} />
         )}
+      </ProtectedRoute>
+    );
+  }
+
+  if (pathName === '/recruiter/profile') {
+    return (
+      <ProtectedRoute allowedRole="RECRUITER">
+        <RecruiterCompanyWorkspace path={recruiterCompanyPath} />
       </ProtectedRoute>
     );
   }

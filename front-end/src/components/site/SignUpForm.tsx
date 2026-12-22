@@ -1,6 +1,6 @@
 import { Icon } from '../ui/Icon';
 import { FormField } from '../ui/FormField';
-import { SocialButton } from '../ui/SocialButton';
+import { FortyTwoAuthButton } from '../ui/FortyTwoAuthButton';
 import { AuthFooter } from './AuthFooter';
 import { useContext, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -10,6 +10,8 @@ import { SignUpRoleSelector } from '../ui/SignUpRoleSelector';
 
 import type { AuthSession, RegisterData } from '../../types/auth';
 import { register, googleLogin } from '../../services/auth';
+import { MfaChallengeForm } from './MfaChallengeForm';
+import type { MfaChallenge } from '../../types/mfa';
 import { AuthContext } from '../../context/AuthContext';
 import { GoogleAuthButton } from '../ui/GoogleAuthButton';
 
@@ -25,6 +27,7 @@ export function SignUpForm({ role }: SignUpFormProps) {
   const [serverError, setServerError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 
   // about auth google
   const auth = useContext(AuthContext);
@@ -100,6 +103,10 @@ export function SignUpForm({ role }: SignUpFormProps) {
 
     try {
       const response = await googleLogin(idToken, selectedRole);
+      if (response.status === 202) {
+        setChallenge(await response.json());
+        return;
+      }
 
       if (response.status === 409) {
         setServerError('This email already has an account. Please sign in instead.');
@@ -118,6 +125,10 @@ export function SignUpForm({ role }: SignUpFormProps) {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (challenge) {
+    return <MfaChallengeForm challenge={challenge} onSuccess={setSession} onCancel={() => setChallenge(null)} />;
   }
 
   return (
@@ -261,20 +272,15 @@ export function SignUpForm({ role }: SignUpFormProps) {
           <span className="h-px flex-1 bg-outline-variant/50" />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* <SocialButton>
-            <img src="/google.png" alt="" className="h-4 w-4 shrink-0" />
-            Google
-          </SocialButton> */}
+        <div className={`grid grid-cols-1 gap-3 ${selectedRole === 'CANDIDATE' ? 'sm:grid-cols-2' : ''}`}>
           <GoogleAuthButton
             onCredential={handleGoogleSignUp}
             text="signup_with"
             disabled={isSubmitting}
           />
-          <SocialButton>
-            <img src="/42.png" alt="" className="h-4 w-4 shrink-0" />
-            Network
-          </SocialButton>
+          {selectedRole === 'CANDIDATE' && (
+            <FortyTwoAuthButton disabled={isSubmitting} setPending={setIsSubmitting} />
+          )}
         </div>
 
         <p className="mt-4 text-center text-sm text-secondary">

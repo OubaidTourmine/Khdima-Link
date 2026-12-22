@@ -2,11 +2,12 @@ import type { Request, Response } from "express";
 
 import type { RecruiterAuthLocals } from "../../middleware/identity-recruiter-auth.js";
 import { MembershipError } from "./membership-error.js";
-import { parseCompanyId, parseCompanyRole, parseIdentityUserId } from "./membership-input.js";
+import { parseCompanyId, parseCompanyRole, parseIdentityUserId, parseMembershipPrecondition } from "./membership-input.js";
 import {
-    addMember,
     changeMemberRole,
+    leaveCompany,
     listMembers,
+    presentMember,
     removeMember,
     resolveRecruiterCompany,
     resolveRecruitingMembership,
@@ -27,25 +28,24 @@ export async function getMembers(req: Request, res: RecruiterResponse) {
     res.json({ members: await listMembers(companyId, res.locals.identityUserId) });
 }
 
-export async function postMember(req: Request, res: RecruiterResponse) {
-    const companyId = parseCompanyId(req.params.companyId);
-    const body = requireFields(req.body, ["identityUserId", "role"]);
-    const userId = parseIdentityUserId(body.identityUserId);
-    const role = parseCompanyRole(body.role);
-    res.status(201).json(await addMember(companyId, res.locals.identityUserId, userId, role));
-}
-
 export async function patchMember(req: Request, res: RecruiterResponse) {
     const companyId = parseCompanyId(req.params.companyId);
     const userId = parseIdentityUserId(req.params.userId);
     const role = parseCompanyRole(requireFields(req.body, ["role"]).role);
-    res.json(await changeMemberRole(companyId, res.locals.identityUserId, userId, role));
+    res.json(presentMember(await changeMemberRole(companyId, res.locals.identityUserId, userId, role, parseMembershipPrecondition(req.get("If-Match")))));
+}
+
+export async function deleteMyMembership(req: Request, res: RecruiterResponse) {
+    const tag = parseMembershipPrecondition(req.get("If-Match"));
+    if (!tag) throw new MembershipError(428, "Membership If-Match header is required");
+    await leaveCompany(res.locals.identityUserId, tag);
+    res.sendStatus(204);
 }
 
 export async function deleteMember(req: Request, res: RecruiterResponse) {
     const companyId = parseCompanyId(req.params.companyId);
     const userId = parseIdentityUserId(req.params.userId);
-    await removeMember(companyId, res.locals.identityUserId, userId);
+    await removeMember(companyId, res.locals.identityUserId, userId, parseMembershipPrecondition(req.get("If-Match")));
     res.sendStatus(204);
 }
 

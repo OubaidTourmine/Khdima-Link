@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import type { Application } from "../../generated/prisma/client.js";
 import type { ApplicationStatus } from "../../generated/prisma/enums.js";
+import { recordAssignment, requireOpenMemberships } from "./assignment-repository.js";
 
 export type CreateApplicationData = {
     candidateUserId: string;
@@ -42,6 +43,10 @@ export async function findApplicationById(applicationId: number) {
             status: true,
             recruiterId: true,
             recruiterUserId: true,
+            recruiterMembershipId: true,
+            recruiterCompanyId: true,
+            assignmentState: true,
+            assignmentVersion: true,
             createdAt: true,
             applicationNote: true,
         },
@@ -49,7 +54,9 @@ export async function findApplicationById(applicationId: number) {
 }
 
 const chatContextSelect = {
-    id: true, candidateId: true, candidateUserId: true, recruiterId: true, recruiterUserId: true, status: true,
+    id: true, jobId: true, candidateId: true, candidateUserId: true, recruiterId: true, recruiterUserId: true, status: true,
+    recruiterMembershipId: true, recruiterCompanyId: true,
+    assignmentState: true, assignmentVersion: true, chatHandoffPending: true,
 } as const;
 
 export async function findApplicationChatContext(applicationId: number) {
@@ -62,17 +69,22 @@ export async function findApplicationChatContext(applicationId: number) {
 export function findApplicationChatContexts(applicationIds: number[]) {
     return prisma.application.findMany({
         where: { id: { in: applicationIds } },
-        select: { ...chatContextSelect, jobId: true },
+        select: chatContextSelect,
     });
 }
 
 export async function updateApplicationStatus(
-    current: Pick<Application, "id" | "jobId" | "status" | "recruiterId" | "recruiterUserId">,
+    current: Pick<Application, "id" | "jobId" | "status" | "recruiterId" | "recruiterUserId" | "recruiterMembershipId" | "recruiterCompanyId" | "assignmentState" | "assignmentVersion">,
     status: ApplicationStatus,
     actorUserId: string,
-    recruiterUserId?: string,
+    actorMembershipId: string,
+    assignment?: { recruiterUserId: string; recruiterMembershipId: string; recruiterCompanyId: number },
 ) {
     return prisma.$transaction(async tx => {
+        await requireOpenMemberships(tx, actorMembershipId);
+        const nextState = assignment ? "ASSIGNED" :
+            status === "ACCEPTED" || status === "REJECTED" ? "CLOSED" : current.assignmentState;
+        const assignmentChanged = nextState !== current.assignmentState || assignment !== undefined;
         const [updated] = await tx.application.updateManyAndReturn({
             where: {
                 id: current.id,
@@ -80,13 +92,20 @@ export async function updateApplicationStatus(
                 status: current.status,
                 recruiterId: current.recruiterId,
                 recruiterUserId: current.recruiterUserId,
+                recruiterMembershipId: current.recruiterMembershipId,
+                recruiterCompanyId: current.recruiterCompanyId,
+                assignmentVersion: current.assignmentVersion,
             },
-            data: { status, ...(recruiterUserId === undefined ? {} : { recruiterUserId }) },
+            data: { status, ...assignment, assignmentState: nextState, ...(assignmentChanged && { assignmentVersion: { increment: 1 } }) },
             select: { id: true, candidateId: true, jobId: true, status: true, recruiterId: true, recruiterUserId: true },
         });
 
         if (!updated) return undefined;
 
+        if (assignmentChanged) {
+            await recordAssignment(tx, current.id, current.assignmentVersion + 1, assignment ? "SHORTLISTED" : "CLOSED",
+                actorUserId, current, assignment ?? current);
+        }
         await tx.applicationStatusHistory.create({
             data: {
                 applicationId: updated.id,

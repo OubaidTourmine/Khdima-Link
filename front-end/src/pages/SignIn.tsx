@@ -1,32 +1,31 @@
 import { useContext, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import { recruiterSetupPath } from '../recruiter/services/recruiterWorkspace';
 import { AuthVisual } from '../components/site/AuthVisual';
 import { SignInForm } from '../components/site/SignInForm';
+import { navigate, workspaceHome } from '../utils/navigation';
 
-export function SignIn() {
+export function SignIn({ initialError = '' }: { initialError?: string }) {
   const auth = useContext(AuthContext);
 
   const session = auth?.session;
 
-
-  
   useEffect(() => {
     if (!session) {
+      // Keep the form's initial error, but don't replay it after a reload.
+      if (window.location.pathname !== '/sign-in') {
+        navigate('/sign-in', { replace: true });
+      }
       return;
     }
+    if (session.user.role === 'ADMIN') return;
 
-    if (session.user.role === 'CANDIDATE') {
-      const next = new URLSearchParams(window.location.search).get('next');
-      const destination = next === '/candidate/jobs' ? next : '/candidate/interviews';
-      window.history.replaceState(null, '', destination);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      return;
-    }
+    const destination =
+        session.user.role === 'RECRUITER'
+            ? recruiterSetupPath
+            : workspaceHome(session.user.role);
 
-    if (session.user.role === 'RECRUITER') {
-      window.history.replaceState(null, '', '/recruiter/interviews');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    }
+    navigate(destination, { replace: true });
   }, [session]);
 
   if (auth === undefined) throw new Error('SignIn must be inside AuthProvider.');
@@ -54,7 +53,7 @@ export function SignIn() {
           </p>
         </section>
       ) : (
-        <SignInForm />
+        <SignInForm initialError={initialError} />
       )}
     </main>
   );

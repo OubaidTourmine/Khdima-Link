@@ -7,6 +7,7 @@
     "test": "tests"
   },
   "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "build": "prisma generate && tsc",
     "start": "node --env-file-if-exists=../../.env dist/server.js",

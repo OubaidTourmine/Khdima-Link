@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-const email = z.string().trim().toLowerCase().pipe(z.email());
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
 const registerFields = {
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
-    email,
+    email: emailSchema,
     password: z.string().min(12).max(128),
 };
 
@@ -15,8 +15,9 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-    email,
+    email: emailSchema,
     password: z.string().min(1).max(128),
+    rememberMe: z.boolean().optional(),
 });
 
 export const googleLoginSchema = z.object({
@@ -29,6 +30,7 @@ export const mfaCodeSchema = z.object({ code: z.string().min(6).max(64) });
 export const mfaChallengeSchema = z.object({
     challengeToken: z.string().min(1),
     code: z.string().min(6).max(64),
+    rememberMe: z.boolean().optional(),
 });
 export const mfaEnrollmentSchema = z.union([
     z.object({ password: z.string().min(1).max(128) }),

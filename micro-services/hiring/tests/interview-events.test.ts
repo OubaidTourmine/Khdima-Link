@@ -6,6 +6,8 @@ import { AppError } from "../src/utils/app-error.js";
 const mocks = vi.hoisted(() => ({
   findApplication: vi.fn(),
   createInterview: vi.fn(),
+  updateInterview: vi.fn(),
+  markCompleted: vi.fn(),
   findInterview: vi.fn(),
   recordDecision: vi.fn(),
   publish: vi.fn(),
@@ -22,8 +24,8 @@ vi.mock("../src/modules/interviews/interview-repository.js", () => ({
   findApplicationWithInterviewById: mocks.findApplication,
   createInterviewWithTransition: mocks.createInterview,
   findInterviewWithApplicationById: mocks.findInterview,
-  updateInterviewSchedule: vi.fn(),
-  markInterviewCompleted: vi.fn(),
+  updateInterviewSchedule: mocks.updateInterview,
+  markInterviewCompleted: mocks.markCompleted,
   recordHiringDecision: mocks.recordDecision,
 }));
 
@@ -50,6 +52,15 @@ function application(status = "SHORTLISTED", interview: Record<string, unknown> 
     candidateName: "Jordan Lee",
     candidateAvatarUrl: null,
     interview,
+  };
+}
+
+function scheduledInterview() {
+  return {
+    id: 41, applicationId: 31, status: "SCHEDULED",
+    startsAt: new Date("2099-01-15T17:30:00.000Z"), durationMinutes: 45, timezone: "PST",
+    format: "VIDEO", meetingUrl: "https://meet.example.test/41", location: null,
+    scheduledBy: recruiterId, completedAt: null, application: application("INTERVIEW"),
   };
 }
 
@@ -88,6 +99,12 @@ beforeEach(async () => {
     application: application("INTERVIEW"),
   }));
   mocks.findInterview.mockResolvedValue(completedInterview());
+  mocks.updateInterview.mockImplementation(async (_id: number, patch: Record<string, unknown>) => ({
+    ...scheduledInterview(), ...patch, application: application("INTERVIEW"),
+  }));
+  mocks.markCompleted.mockImplementation(async () => ({
+    ...scheduledInterview(), status: "COMPLETED", completedAt: new Date(),
+  }));
   mocks.recordDecision.mockImplementation(async (params: { decision: string }) => ({
     ...application(params.decision, completedInterview()),
   }));
@@ -143,6 +160,7 @@ describe("Hiring event publishing", () => {
       occurredAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
       payload: {
         applicationId: "31",
+        interviewId: "51",
         candidateUserId: candidateId,
         jobTitle: "Backend Engineer",
         companyName: "Northwind",
@@ -181,6 +199,57 @@ describe("Hiring event publishing", () => {
     const response = await fetch(`${baseUrl}/api/interviews`, postRequest(videoBody));
     expect(response.status).toBe(201);
     expect(consoleError).toHaveBeenCalled();
+  });
+
+
+  it("publishes interview.updated only after a schedule or active location changes", async () => {
+    mocks.findInterview.mockResolvedValue(scheduledInterview());
+    const changedTime = await fetch(`${baseUrl}/api/interviews/41`, {
+      ...postRequest({ time: "10:30" }), method: "PATCH",
+    });
+    expect(changedTime.status).toBe(200);
+    expect(mocks.publish).toHaveBeenCalledOnce();
+    expect(mocks.publish.mock.calls[0]?.[0]).toBe("interview.updated");
+    expect(mocks.publish.mock.calls[0]?.[1]).toMatchObject({
+      type: "InterviewUpdated", payload: { applicationId: "31", interviewId: "41", candidateUserId: candidateId },
+    });
+
+    mocks.publish.mockClear();
+    mocks.findInterview.mockResolvedValue(scheduledInterview());
+    const changedLocation = await fetch(`${baseUrl}/api/interviews/41`, {
+      ...postRequest({ meetingUrl: "https://meet.example.test/updated" }), method: "PATCH",
+    });
+    expect(changedLocation.status).toBe(200);
+    expect(mocks.publish).toHaveBeenCalledOnce();
+
+    mocks.publish.mockClear();
+    mocks.findInterview.mockResolvedValue(scheduledInterview());
+    const noOp = await fetch(`${baseUrl}/api/interviews/41`, {
+      ...postRequest({ time: "09:30" }), method: "PATCH",
+    });
+    expect(noOp.status).toBe(200);
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("does not publish an update event for an interview status change", async () => {
+    mocks.findInterview.mockResolvedValue(scheduledInterview());
+    const response = await fetch(`${baseUrl}/api/interviews/41/complete`, postRequest({}));
+    expect(response.status).toBe(200);
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("gives each real interview update a fresh eventId", async () => {
+    mocks.findInterview.mockResolvedValue(scheduledInterview());
+    for (const time of ["10:30", "11:30"]) {
+      const response = await fetch(`${baseUrl}/api/interviews/41`, {
+        ...postRequest({ time }), method: "PATCH",
+      });
+      expect(response.status).toBe(200);
+    }
+    const first = (mocks.publish.mock.calls[0]?.[1] as Record<string, unknown>).eventId;
+    const second = (mocks.publish.mock.calls[1]?.[1] as Record<string, unknown>).eventId;
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
+    expect(first).not.toBe(second);
   });
 
   it.each([

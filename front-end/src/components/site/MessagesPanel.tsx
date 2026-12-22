@@ -59,14 +59,14 @@ function Inbox({ candidate, start }: { candidate: boolean; start: number | null 
         (chat.readError && 'Could not mark messages as read.');
 
     return (
-        <div className="mt-6 overflow-hidden rounded-2xl border border-outline-variant/30 bg-white shadow-sm">
+        <div className="mt-4 flex min-h-80 flex-1 flex-col overflow-hidden rounded-2xl border border-outline-variant/30 bg-white shadow-sm sm:mt-6 lg:max-h-[602px]">
             {error && (
                 <div role="alert" className="flex items-center justify-between gap-3 bg-primary-container/40 px-4 py-3 text-sm">
                     {error}
                     <button type="button" onClick={chat.retry} className="font-bold underline">Retry</button>
                 </div>
             )}
-            <div className="flex h-[600px] min-w-0 flex-col md:flex-row">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
                 <section aria-label="Conversations"
                     className={`${applicationId ? 'hidden' : 'flex'} h-full w-full shrink-0 flex-col md:flex md:w-[35%] md:border-r md:border-outline-variant/30 lg:w-[32%]`}>
                     <div className="flex h-16 shrink-0 items-center gap-2 border-b border-outline-variant/30 bg-surface/50 px-4">
@@ -102,13 +102,13 @@ function Inbox({ candidate, start }: { candidate: boolean; start: number | null 
                             <MessageBubble key={message.id} message={messageView(message, selected)}
                                 currentRole={candidate ? 'candidate' : 'recruiter'} />
                         ))}
-                        {applicationId && !error && !chat.ready && <p role="status" className="text-sm">Connecting...</p>}
+                        {applicationId && !error && !chat.isConnected && <p role="status" className="text-sm">Connecting...</p>}
                         {chat.loadingHistory && <p role="status" className="text-sm">Loading messages...</p>}
-                        {chat.ready && !chat.loadingHistory && !chat.historyError && !messages.length && (
+                        {selected && chat.isConnected && !chat.loadingHistory && !chat.historyError && !messages.length && (
                             <p className="text-sm text-secondary">No messages yet.</p>
                         )}
                     </div>
-                    {selected && <MessageComposer key={selected.id} disabled={!chat.ready} onSend={chat.send} />}
+                    {selected && <MessageComposer key={selected.id} disabled={!chat.canSend} onSend={chat.send} />}
                 </section>
             </div>
         </div>

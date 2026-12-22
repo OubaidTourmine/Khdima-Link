@@ -52,12 +52,32 @@ model Interview {
   @@index([status, startsAt])
 }
 
+enum AssignmentState {
+    UNASSIGNED
+    ASSIGNED
+    AWAITING_REASSIGNMENT
+    CLOSED
+}
+
+enum AssignmentAction {
+    BASELINE
+    SHORTLISTED
+    MEMBERSHIP_ENDED
+    REASSIGNED
+    CLOSED
+}
+
 model Application {
     id              Int               @id @default(autoincrement())
     candidateId     Int?
     candidateUserId String?           @db.Uuid
     recruiterId     Int?
     recruiterUserId String?           @db.Uuid
+    recruiterMembershipId String?     @db.Uuid
+    recruiterCompanyId Int?
+    assignmentState AssignmentState @default(UNASSIGNED)
+    assignmentVersion Int @default(0)
+    chatHandoffPending Boolean @default(false)
     jobId           Int
     cvId            Int
     applicationNote String?           @db.VarChar(2000)
@@ -77,10 +97,41 @@ model Application {
     decidedBy          String?
     interview          Interview?
     statusHistory ApplicationStatusHistory[]
+    assignmentHistory ApplicationAssignmentHistory[]
 
     @@unique([candidateId, jobId])
     @@unique([candidateUserId, jobId])
     @@index([jobId])
+    @@index([recruiterCompanyId, assignmentState, createdAt, id], map: "Application_assignment_queue_idx")
+    @@index([recruiterMembershipId])
+}
+
+model EndedMembership {
+    membershipId String @id @db.Uuid
+    eventId      String @unique @db.Uuid
+    payload      Json
+    receivedAt   DateTime @default(now())
+}
+
+model ApplicationAssignmentHistory {
+    id                   Int @id @default(autoincrement())
+    applicationId        Int
+    previousRecruiterId  String? @db.Uuid
+    previousMembershipId String? @db.Uuid
+    newRecruiterId       String? @db.Uuid
+    newMembershipId      String? @db.Uuid
+    actorUserId          String? @db.Uuid
+    action               AssignmentAction
+    version              Int
+    createdAt            DateTime @default(now())
+    application          Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+    @@unique([applicationId, version])
+}
+
+model AssignmentBindingCutover {
+    id          Int      @id
+    completedAt DateTime @default(now())
 }
 
 model ApplicationStatusHistory {
@@ -104,6 +155,7 @@ model CV {
   storageKey      String   @unique
   sizeBytes       Int
   isDefault       Boolean  @default(false)
+  deletedAt       DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

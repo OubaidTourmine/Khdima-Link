@@ -2,6 +2,7 @@ import { win32 } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { getRecruiterCompany } from "../../clients/jobs-client.js";
 import {
+    assignApplication,
     changeRecruiterApplicationStatus,
     getApplicationChatContext,
     getApplicationChatContexts,
@@ -10,6 +11,7 @@ import {
     getRecruiterApplicationCv,
     getRecruiterJobApplications,
     getRecruiterJobs,
+    listAwaitingReassignment,
     submitApplication,
 } from "./application-service.js";
 import type { Request , Response } from "express";
@@ -97,6 +99,40 @@ export async function showRecruiterApplication(req: Request, res: RecruiterRespo
     const applicationId = parsePositiveInteger(req.params.applicationId, 2_147_483_647, "applicationId");
     const result = await getRecruiterApplication(res.locals.recruiterUserId, applicationId);
     res.json(result);
+}
+
+export async function listUnassignedApplications(req: Request, res: RecruiterResponse) {
+    if (Object.keys(req.query).some(key => !["page", "limit", "jobId", "status"].includes(key))) {
+        throw new AppError(400, "Unknown query parameter");
+    }
+    const status = req.query.status;
+    if (status !== undefined && status !== "SHORTLISTED" && status !== "INTERVIEW") {
+        throw new AppError(400, "Invalid status parameter");
+    }
+    const page = parsePositiveInteger(req.query.page ?? "1", 21_474_836, "page");
+    const limit = parsePositiveInteger(req.query.limit ?? "10", 100, "limit");
+    const jobId = req.query.jobId === undefined ? undefined : parsePositiveInteger(req.query.jobId, 2_147_483_647, "jobId");
+    res.json(await listAwaitingReassignment(res.locals.recruiterUserId, {
+        page, limit, ...(jobId === undefined ? {} : { jobId }), ...(status === undefined ? {} : { status }),
+    }));
+}
+
+export async function patchApplicationAssignment(req: Request, res: RecruiterResponse) {
+    const applicationId = parsePositiveInteger(req.params.applicationId, 2_147_483_647, "applicationId");
+    const body: { recruiterUserId?: unknown; expectedVersion?: unknown } | null | undefined = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
+        !Object.hasOwn(body, "recruiterUserId") || !Object.hasOwn(body, "expectedVersion")) {
+        throw new AppError(400, "Request body must contain only recruiterUserId and expectedVersion");
+    }
+    const { recruiterUserId, expectedVersion } = body;
+    if (typeof recruiterUserId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recruiterUserId)) {
+        throw new AppError(400, "Invalid recruiterUserId");
+    }
+    if (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 0 || expectedVersion > 2_147_483_647) {
+        throw new AppError(400, "Invalid expectedVersion");
+    }
+    const application = await assignApplication(res.locals.recruiterUserId, applicationId, recruiterUserId.toLowerCase(), expectedVersion);
+    res.json({ application });
 }
 
 export async function patchRecruiterApplicationStatus(req: Request, res: RecruiterResponse) {

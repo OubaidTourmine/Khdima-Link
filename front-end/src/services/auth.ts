@@ -2,7 +2,7 @@ import { API_BASE_URL } from "../config/api";
 import type { RegisterData } from '../types/auth';
 import { apiFetch } from './apiClient';
 
-export async function login(email: string, password: string) {
+export async function login(email: string, password: string, rememberMe: boolean) {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: {
@@ -10,7 +10,7 @@ export async function login(email: string, password: string) {
         },
         credentials: 'include',
         signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, rememberMe }),
     });
 
     return response;

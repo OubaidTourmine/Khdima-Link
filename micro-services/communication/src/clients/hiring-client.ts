@@ -12,12 +12,13 @@ function isApplicationStatus(status: unknown): status is ApplicationStatus {
 function parseChatContext(value: unknown): ApplicationChatContext | undefined {
     const data = asRecord(value);
     if (!data) return undefined;
-    const { applicationId, candidateId, recruiterId, candidateUserId, recruiterUserId, status } = data;
+    const { applicationId, candidateId, recruiterId, candidateUserId, recruiterUserId, status, jobId } = data;
     if (!isValidId(applicationId) || !isApplicationStatus(status)) return undefined;
+    const job = isValidId(jobId) ? { jobId } : {};
 
     if (candidateUserId === undefined && recruiterUserId === undefined && isValidId(candidateId) &&
         (recruiterId === null || isValidId(recruiterId))) {
-        return { applicationId, candidateId, recruiterId, status };
+        return { applicationId, candidateId, recruiterId, status, ...job };
     }
     if (candidateId === undefined && recruiterId === undefined && isIdentityUserId(candidateUserId) &&
         (recruiterUserId === null || isIdentityUserId(recruiterUserId))) {
@@ -26,6 +27,7 @@ function parseChatContext(value: unknown): ApplicationChatContext | undefined {
             candidateId: candidateUserId.toLowerCase(),
             recruiterId: recruiterUserId?.toLowerCase() ?? null,
             status,
+            ...job,
         };
     }
     return undefined;

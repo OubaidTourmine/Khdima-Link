@@ -25,6 +25,7 @@ services:
     environment:
       SERVICE_NAME: communication
       PORT: 3000
+      RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64:?Copy Identity public key to .env}"
       DATABASE_URL: "postgresql://${COMMUNICATION_DB_USER:-communication}:${COMMUNICATION_DB_PASSWORD:?Set COMMUNICATION_DB_PASSWORD}@khdimalinkdb:5432/${COMMUNICATION_DB:-khdimalink_communication}"
       HIRING_SERVICE_URL: http://hiring:3000
@@ -36,6 +37,8 @@ services:
     command: sh -c "npx prisma migrate deploy && exec node dist/server.js"
     depends_on:
       khdimalinkdb:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
@@ -53,6 +56,9 @@ services:
       IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       PORT: 3000
       DATABASE_URL: "postgresql://${COMPANY_DB_USER}:${COMPANY_DB_PASSWORD:?Set COMPANY_DB_PASSWORD}@khdimalinkdb:5432/${COMPANY_DB}"
+      MEMBERSHIP_OUTBOX_ENABLED: "${MEMBERSHIP_OUTBOX_ENABLED:-false}"
+      HIRING_SERVICE_URL: "${HIRING_SERVICE_URL:-http://hiring:3000}"
+      HIRING_MEMBERSHIP_EVENTS_TOKEN: "${HIRING_MEMBERSHIP_EVENTS_TOKEN:-}"
     command: sh -c "npx prisma migrate deploy && exec npm run dev"
     depends_on:
       khdimalinkdb:
@@ -69,6 +75,7 @@ services:
     build: ./micro-services/hiring
     environment:
       SERVICE_NAME: hiring
+      COMMUNICATION_SERVICE_URL: http://communication:3000
       RABBITMQ_URL: "amqp://notification:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672"
       JWT_PUBLIC_KEY_B64: "${JWT_PUBLIC_KEY_B64}"
       HIRING_INTERNAL_TOKEN: "${HIRING_INTERNAL_TOKEN}"
@@ -78,6 +85,7 @@ services:
       PORT: 3000
       JOBS_SERVICE_URL: "${JOBS_SERVICE_URL:?Set JOBS_SERVICE_URL in .env}"
       DATABASE_URL: "postgresql://${HIRING_DB_USER:-khdima_hiring}:${HIRING_DB_PASSWORD:?Set HIRING_DB_PASSWORD}@khdimalinkdb:5432/${HIRING_DB:-khdima_hiring_db}"
+      HIRING_MEMBERSHIP_EVENTS_TOKEN: "${HIRING_MEMBERSHIP_EVENTS_TOKEN:-}"
     command: sh -c "npx prisma migrate deploy && exec npm run dev"
     depends_on:
       khdimalinkdb:
@@ -98,6 +106,11 @@ services:
       TOTP_ENCRYPTION_KEY_B64: "${TOTP_ENCRYPTION_KEY_B64:?Set TOTP_ENCRYPTION_KEY_B64 in root .env}"
       IDENTITY_RECRUITER_LOOKUP_TOKEN: "${IDENTITY_RECRUITER_LOOKUP_TOKEN:-}"
       SERVICE_NAME: identity
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      FORTYTWO_CLIENT_ID: "${FORTYTWO_CLIENT_ID:-}"
+      FORTYTWO_CLIENT_SECRET: "${FORTYTWO_CLIENT_SECRET:-}"
+      FORTYTWO_REDIRECT_URI: "${FORTYTWO_REDIRECT_URI:-}"
+      FRONTEND_URL: "${FRONTEND_URL:-}"
       IDENTITY_DISPLAY_NAMES_TOKEN: "${IDENTITY_DISPLAY_NAMES_TOKEN}"
       PORT: 3000
       DATABASE_URL: "postgresql://${IDENTITY_DB_USER:-khdima_identity}:${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD}@khdimalinkdb:5432/${IDENTITY_DB:-khdima_identity_db}"

@@ -19,13 +19,16 @@ export function errorHandler(
         return;
     }
 
-    if (
-        err instanceof multer.MulterError &&
-        err.code === "LIMIT_FILE_SIZE"
-    ) {
-        res.status(413).json({
-            error: "CV file must not exceed 5 MB"
-        });
+    if (err instanceof multer.MulterError) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+            res.status(413).json({ error: "CV must be 5 MB or smaller" });
+            return;
+        }
+        if (err.code === "LIMIT_UNEXPECTED_FILE" || err.code === "LIMIT_FILE_COUNT") {
+            res.status(400).json({ error: "Upload exactly one file in the 'file' field" });
+            return;
+        }
+        res.status(400).json({ error: "Invalid upload" });
         return;
     }
 

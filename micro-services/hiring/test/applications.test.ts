@@ -9,13 +9,16 @@ import { ApplicationStatus } from "../src/generated/prisma/enums.js";
 
 const testDatabaseUrl = process.env.HIRING_TEST_DATABASE_URL;
 assert(testDatabaseUrl, "Set HIRING_TEST_DATABASE_URL to a disposable, migrated Hiring database");
+assert(decodeURIComponent(new URL(testDatabaseUrl).pathname).toLowerCase().includes("test"), "Refusing to run Hiring tests: database name must contain 'test'");
 process.env.DATABASE_URL = testDatabaseUrl;
 process.env.JOBS_SERVICE_URL = "http://company-jobs.test";
 process.env.NODE_ENV = "development";
 const internalToken = randomUUID();
 const recruiterToken = randomUUID();
+const jobsToken = randomUUID();
 process.env.HIRING_INTERNAL_TOKEN = internalToken;
 process.env.HIRING_DEV_RECRUITER_TOKEN = recruiterToken;
+process.env.COMPANY_JOBS_INTERNAL_TOKEN = jobsToken;
 
 const candidateUserId = randomUUID();
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -237,6 +240,15 @@ test("chat context returns only the four requested fields from PostgreSQL for ev
             applicationNote: "Private application note",
         })),
     });
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
+        if (url !== "http://company-jobs.test/internal/jobs/summaries") return fetch(url, options);
+        assert.equal(options?.method, "POST");
+        assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${jobsToken}`);
+        const { jobIds, activeCompaniesOnly } = JSON.parse(String(options.body));
+        assert.equal(activeCompaniesOnly, true);
+        return Response.json({ jobs: jobIds.map((id: number) => ({ id })) });
+    });
 
     for (const application of applications) {
         const response = await requestChatContext(baseUrl, application.id, undefined, "?candidateId=99&recruiterId=98");
@@ -285,6 +297,7 @@ test("chat context reports UUID participants and denies mixed identities", async
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(await response.json(), {
         applicationId: application.id, candidateUserId, recruiterUserId: null, status: "UNDER_REVIEW",
+        effectiveRecruiterUserId: null, assignmentState: "UNASSIGNED", assignmentVersion: 0, chatHandoffPending: false,
     });
     assert.deepEqual(await prisma.application.findUnique({ where: { id: application.id } }), application);
 

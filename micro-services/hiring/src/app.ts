@@ -3,6 +3,7 @@ import cvSrouter from "./modules/cvs/cv-routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import applicationRouter, { internalApplicationRouter, recruiterRouter } from "./modules/applications/application-routes.js";
 import interviewRouter from "./modules/interviews/interview-routes.js";
+import { membershipEventRouter } from "./modules/applications/membership-event-routes.js";
 
 const app = express()
 
@@ -16,6 +17,7 @@ app.use("/api/applications" , applicationRouter)
 app.use("/api/interviews", interviewRouter);
 app.use("/api/recruiter", recruiterRouter)
 app.use("/internal", internalApplicationRouter)
+app.use("/internal", membershipEventRouter)
 app.use(errorHandler)
 
 export default app

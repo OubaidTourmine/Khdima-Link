@@ -5,7 +5,7 @@ import { requestLogger } from "./middleware/request-logger.js";
 import { metricsRegistry } from "./lib/metrics.js";
 import { prisma } from "./lib/prisma.js";
 import { isRabbitConnected } from "./events/consumer.js";
-import notificationRouter from "./modules/notifications/notification-routes.js";
+import { createNotificationRouter } from "./modules/notifications/notification-routes.js";
 
 const app = express();
 
@@ -40,7 +40,8 @@ app.get("/metrics", async (_req, res, next) => {
     }
 });
 
-app.use("/notifications", notificationRouter);
+app.use("/notifications/candidate", createNotificationRouter("CANDIDATE"));
+app.use("/notifications/recruiter", createNotificationRouter("RECRUITER"));
 
 app.use(errorHandler);
 

@@ -24,17 +24,16 @@ type PageState =
 
 export function InterviewDetails({ interviewId }: InterviewDetailsProps) {
     const { request } = useAuthenticatedApi(HIRING_BASE_URL);
-    const [state, setState] = useState<PageState>({ status: 'loading' });
+    const validId = /^\d+$/.test(interviewId);
+    const [state, setState] = useState<PageState>(
+        validId ? { status: 'loading' } : { status: 'not-found' },
+    );
     const [reloadTick, setReloadTick] = useState(0);
 
     useEffect(() => {
-        if (!/^\d+$/.test(interviewId)) {
-            setState({ status: 'not-found' });
-            return;
-        }
+        if (!validId) return;
 
         const controller = new AbortController();
-        setState({ status: 'loading' });
 
         getCandidateInterviewById(request, interviewId, controller.signal)
             .then((interview) => {
@@ -52,7 +51,7 @@ export function InterviewDetails({ interviewId }: InterviewDetailsProps) {
             });
 
         return () => controller.abort();
-    }, [request, interviewId, reloadTick]);
+    }, [request, interviewId, validId, reloadTick]);
 
     return (
         <div className="flex min-h-screen bg-surface font-body-md text-on-surface">
@@ -91,7 +90,10 @@ export function InterviewDetails({ interviewId }: InterviewDetailsProps) {
                                 <p>{state.message}</p>
                                 <button
                                     type="button"
-                                    onClick={() => setReloadTick((value) => value + 1)}
+                                    onClick={() => {
+                                        setState({ status: 'loading' });
+                                        setReloadTick((value) => value + 1);
+                                    }}
                                     className="mt-3 text-sm font-semibold underline"
                                 >
                                     Retry

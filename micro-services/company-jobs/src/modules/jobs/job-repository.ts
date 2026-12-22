@@ -8,16 +8,35 @@ import { EDITABLE_JOB_STATUSES } from "./job-lifecycle.js";
 
 export type CompanyJobStatusFilter = "all" | "active" | "closed";
 
-export async function findJobSummaries(jobIds: number[]) {
+export async function findJobSummaries(jobIds: number[], activeCompaniesOnly: boolean) {
     return prisma.job.findMany({
-        where: { id: { in: jobIds } },
+        where: { id: { in: jobIds }, ...(activeCompaniesOnly ? { company: { deletedAt: null } } : {}) },
         select: { id: true, title: true, company: { select: { id: true, name: true } } },
+    });
+}
+
+export async function findJobNotificationSummary(jobId: number) {
+    return prisma.job.findUnique({
+        where: { id: jobId },
+        select: {
+            id: true,
+            title: true,
+            company: {
+                select: {
+                    name: true,
+                    members: {
+                        where: { role: { in: ["OWNER", "RECRUITER"] } },
+                        select: { identityUserId: true },
+                    },
+                },
+            },
+        },
     });
 }
 
 export async function findCompanyJob(companyId: number, jobId: number) {
     return prisma.job.findUnique({
-        where: { id: jobId, companyId },
+        where: { id: jobId, companyId, company: { deletedAt: null } },
         select: { id: true, companyId: true },
     });
 }
@@ -41,7 +60,7 @@ export async function findCompanyJobsPage(
     };
 
     return prisma.$transaction(async db => {
-        const company = await db.company.findUnique({ where: { id: companyId }, select: { id: true } });
+        const company = await db.company.findUnique({ where: { id: companyId, deletedAt: null }, select: { id: true } });
         if (!company) return null;
 
         const counts = {
@@ -65,54 +84,29 @@ export async function findCompanyJobsPage(
     }, { isolationLevel: "RepeatableRead" });
 }
 
-export async function findJobs(skip: number, limit: number, search: string, location: string, workMode:WorkMode | undefined ) {
-    return prisma.job.findMany({
-        where: {
-            title: {
-                contains: search,
-                mode: "insensitive"
-            },
-            location: {
-                contains: location,
-                mode: "insensitive"
-            },
-            ...(workMode !== undefined ? { workMode } : {}),
-            status : JobStatus.PUBLISHED
-
-        },
-        skip: skip,
-        take: limit,
-        orderBy: {
-            id: "asc"
-        },
-        include: {
-            company: {
-                select: {
-                    name: true
-                }
-            }
-        }
-    })
-}
-
-export async function countJobs(search: string , location : string , workMode:WorkMode | undefined ) {
-    return prisma.job.count(
-        {
-        where: {
-            ...(search ? { title: { contains: search, mode: "insensitive" } } : {}),
-            ...(location ? { location: { contains: location, mode: "insensitive" } } : {}),
-            ...(workMode !== undefined ? { workMode } : {}),
-            status : JobStatus.PUBLISHED,
-
-        }
-    });
+export function findPublishedJobsPage(skip: number, limit: number, search: string, location: string, workMode?: WorkMode) {
+    const where: Prisma.JobWhereInput = {
+        title: { contains: search, mode: "insensitive" },
+        location: { contains: location, mode: "insensitive" },
+        workMode,
+        status: JobStatus.PUBLISHED,
+        company: { deletedAt: null },
+    };
+    return prisma.$transaction([
+        prisma.job.count({ where }),
+        prisma.job.findMany({
+            where, skip, take: limit, orderBy: { id: "asc" },
+            include: { company: { select: { name: true } } },
+        }),
+    ], { isolationLevel: "RepeatableRead" });
 }
 
 export async function findJobById(id: number) {
     return await prisma.job.findUnique({
         where : {
             id ,
-            status : JobStatus.PUBLISHED
+            status : JobStatus.PUBLISHED,
+            company: { deletedAt: null },
         },
         include : {
             company : {

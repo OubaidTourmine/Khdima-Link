@@ -15,6 +15,7 @@ export type ApiMessage = {
 };
 
 export type ApiConversation = {
+    canSend: boolean;
     id: number;
     applicationId: number;
     candidateId: string | number;

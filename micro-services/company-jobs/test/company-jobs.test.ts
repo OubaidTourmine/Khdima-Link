@@ -15,6 +15,7 @@ process.env.COMPANY_JOBS_INTERNAL_TOKEN = token;
 
 const { default: app } = await import("../src/app.js");
 const { prisma } = await import("../src/lib/prisma.js");
+const { mapJobNotificationSummary } = await import("../src/modules/jobs/job-service.js");
 
 const marker = randomUUID();
 const companyIds: number[] = [];
@@ -27,14 +28,19 @@ const jobDetails = {
     responsibilities: ["Maintain APIs"],
 };
 let companyId: number;
+let otherCompanyId: number;
 let emptyCompanyId: number;
 let draftId: number;
 let publishedId: number;
 let closedId: number;
+let emptyCompanyJobId: number;
 let frontendId: number;
 let otherJobId: number;
 let server: Server | undefined;
 let baseUrl: string;
+const ownerUserId = randomUUID();
+const recruiterUserId = randomUUID();
+const otherCompanyUserId = randomUUID();
 
 async function createCompany(name: string) {
     const company = await prisma.company.create({ data: { name } });
@@ -54,15 +60,29 @@ function internalJobs(suffix = "", id: number | string = companyId, authorizatio
     return fetch(`${baseUrl}/internal/companies/${id}/jobs${suffix}`, { headers });
 }
 
+function internalJobNotificationSummary(jobId: number | string, authorization = `Bearer ${token}`) {
+    const headers = authorization ? { Authorization: authorization } : undefined;
+    return fetch(`${baseUrl}/internal/jobs/${jobId}/notification-summary`, { headers });
+}
+
 before(async () => {
     companyId = await createCompany("Listing test company");
-    const otherCompanyId = await createCompany("Other test company");
+    otherCompanyId = await createCompany("Other test company");
     emptyCompanyId = await createCompany("Empty test company");
     draftId = await createJob(companyId, "Backend 100% Engineer", "DRAFT");
     publishedId = await createJob(companyId, "Backend Developer", "PUBLISHED");
     closedId = await createJob(companyId, "Backend Lead", "CLOSED");
+    emptyCompanyJobId = await createJob(emptyCompanyId, "No Members", "DRAFT");
     frontendId = await createJob(companyId, "Frontend Engineer", "PUBLISHED");
     otherJobId = await createJob(otherCompanyId, "Backend Engineer", "PUBLISHED");
+
+    await prisma.companyMember.createMany({
+        data: [
+            { companyId, identityUserId: ownerUserId, role: "OWNER" },
+            { companyId, identityUserId: recruiterUserId, role: "RECRUITER" },
+            { companyId: otherCompanyId, identityUserId: otherCompanyUserId, role: "RECRUITER" },
+        ],
+    });
 
     server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -113,6 +133,73 @@ test("rejects a missing internal credential", async () => {
 test("rejects an incorrect internal credential", async () => {
     const response = await internalJobs("", companyId, `Bearer ${randomUUID()}`);
     assert.equal(response.status, 401);
+});
+
+test("protects the notification summary with the internal service credential", async () => {
+    for (const authorization of ["", `Bearer ${randomUUID()}`]) {
+        const response = await internalJobNotificationSummary(draftId, authorization);
+        assert.equal(response.status, 401);
+        assert.deepEqual(await response.json(), { error: "Unauthorized" });
+    }
+});
+
+test("validates notification summary job IDs and returns 404 for unknown jobs", async () => {
+    for (const id of ["0", "-1", "1.5", "job", "2147483648"]) {
+        const response = await internalJobNotificationSummary(id);
+        assert.equal(response.status, 400, id);
+        assert.deepEqual(await response.json(), { error: "Invalid job ID" });
+    }
+
+    const unknown = await internalJobNotificationSummary(2_147_483_647);
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(await unknown.json(), { error: "Job not found" });
+});
+
+test("returns sorted distinct owner and recruiter UUIDs for draft and closed jobs only", async () => {
+    for (const [jobId, title] of [[draftId, "Backend 100% Engineer"], [closedId, "Backend Lead"]] as const) {
+        const response = await internalJobNotificationSummary(jobId);
+        assert.equal(response.status, 200);
+        const result = await response.json();
+        assert.deepEqual(result, {
+            jobId,
+            title: `${title} ${marker}`,
+            companyName: "Listing test company",
+            recruiterUserIds: [ownerUserId, recruiterUserId].sort(),
+        });
+        assert.equal(new Set(result.recruiterUserIds).size, result.recruiterUserIds.length);
+        assert.equal(result.recruiterUserIds.includes(otherCompanyUserId), false);
+    }
+});
+
+test("returns an empty recipient list when the company has no members", async () => {
+    const response = await internalJobNotificationSummary(emptyCompanyJobId);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+        jobId: emptyCompanyJobId,
+        title: `No Members ${marker}`,
+        companyName: "Empty test company",
+        recruiterUserIds: [],
+    });
+});
+
+test("deduplicates repeated membership identities in the notification summary mapper", () => {
+    assert.deepEqual(mapJobNotificationSummary({
+        id: draftId,
+        title: "Duplicate membership test",
+        company: {
+            name: "Listing test company",
+            members: [
+                { identityUserId: ownerUserId },
+                { identityUserId: recruiterUserId },
+                { identityUserId: ownerUserId },
+            ],
+        },
+    }), {
+        jobId: draftId,
+        title: "Duplicate membership test",
+        companyName: "Listing test company",
+        recruiterUserIds: [ownerUserId, recruiterUserId].sort(),
+    });
 });
 
 test("confirms ownership of draft, published, and closed jobs with a valid credential", async () => {

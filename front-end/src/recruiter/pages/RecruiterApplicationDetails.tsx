@@ -1,5 +1,4 @@
 import { RecruiterPageHeading } from '../components/ui/RecruiterPageHeading';
-import { ApplicationMessageLink } from '../../components/ui/ApplicationMessageLink';
 import { AuthContext } from '../../context/AuthContext';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useAuthenticatedApi } from '../../hooks/useAuthenticatedApi';
@@ -34,7 +33,7 @@ const statusLabels = {
   REJECTED: 'Rejected',
 };
 
-const cardClass = 'rounded-2xl border border-outline-variant/30 bg-white p-6 shadow-sm';
+const cardClass = 'min-w-0 wrap-anywhere rounded-2xl border border-outline-variant/30 bg-white p-4 shadow-sm sm:p-6';
 
 function formatCvSize(bytes: number) {
   const size = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
@@ -174,7 +173,7 @@ export function RecruiterApplicationDetails({ jobId, applicationId }: Props) {
             <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-primary-container text-xl font-bold">
               {initials}
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_12rem]">
               <h2 className="text-xl font-bold">{name}</h2>
               <p>Job #{jobId}</p>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-secondary">
@@ -206,7 +205,7 @@ export function RecruiterApplicationDetails({ jobId, applicationId }: Props) {
             <h2 className="mb-3 text-lg font-semibold">Candidate CV</h2>
 
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3">
                 <span
                   aria-hidden="true"
                   className="grid size-10 shrink-0 place-items-center rounded-xl bg-tertiary-container"
@@ -220,7 +219,7 @@ export function RecruiterApplicationDetails({ jobId, applicationId }: Props) {
               </div>
 
               {application.cvFilename && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
                   <button
                     type="button"
                     disabled={isLoadingCv}
@@ -325,14 +324,6 @@ export function RecruiterApplicationDetails({ jobId, applicationId }: Props) {
               </a>
             )}
 
-            {userId && application.recruiterUserId === userId && (
-              <ApplicationMessageLink
-                role="recruiter"
-                applicationId={applicationId}
-                status={currentStatus}
-                fullWidth
-              />
-            )}
           </div>
 
           {(currentStatus === 'SHORTLISTED' || currentStatus === 'INTERVIEW')

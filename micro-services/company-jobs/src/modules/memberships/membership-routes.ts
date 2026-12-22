@@ -3,7 +3,7 @@ import type { ErrorRequestHandler } from "express";
 
 import { requireIdentityRecruiter } from "../../middleware/identity-recruiter-auth.js";
 import { requireInternalService } from "../../middleware/internal-auth.js";
-import { deleteMember, getMembers, getRecruiterCompany, getRecruitingMembership, patchMember, postMember } from "./membership-controller.js";
+import { deleteMember, deleteMyMembership, getMembers, getRecruiterCompany, getRecruitingMembership, patchMember } from "./membership-controller.js";
 import { MembershipError } from "./membership-error.js";
 
 const handleMembershipError: ErrorRequestHandler = (error, _req, res, next) => {
@@ -23,11 +23,10 @@ const handleMembershipError: ErrorRequestHandler = (error, _req, res, next) => {
 };
 
 export const membershipRouter = Router();
-membershipRouter.use("/:companyId/members", requireIdentityRecruiter);
-membershipRouter.get("/:companyId/members", getMembers);
-membershipRouter.post("/:companyId/members", json(), postMember);
-membershipRouter.patch("/:companyId/members/:userId", json(), patchMember);
-membershipRouter.delete("/:companyId/members/:userId", deleteMember);
+membershipRouter.delete("/me/membership", requireIdentityRecruiter, deleteMyMembership);
+membershipRouter.get("/:companyId/members", requireIdentityRecruiter, getMembers);
+membershipRouter.patch("/:companyId/members/:userId", requireIdentityRecruiter, json(), patchMember);
+membershipRouter.delete("/:companyId/members/:userId", requireIdentityRecruiter, deleteMember);
 membershipRouter.use(handleMembershipError);
 
 export const internalMembershipRouter = Router();

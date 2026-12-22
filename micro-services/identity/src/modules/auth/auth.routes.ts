@@ -3,6 +3,7 @@ import { validate } from "../../middleware/validate";
 import { requireAuth, requireRole } from "../../middleware/requireAuth";
 import { registerSchema, loginSchema, googleLoginSchema, googleLinkSchema, adminUserUpdateSchema, mfaCodeSchema, mfaChallengeSchema, mfaEnrollmentSchema } from "./auth.schemas";
 import * as controller from "./auth.controller";
+import * as oauthController from "./oauth.controller";
 
 const router = Router();
 
@@ -10,6 +11,8 @@ router.post("/register", validate(registerSchema), controller.register);
 router.post("/login", validate(loginSchema), controller.login);
 router.post("/google", validate(googleLoginSchema), controller.googleLogin);
 router.post("/google/link", requireAuth, validate(googleLinkSchema), controller.linkGoogle);
+router.get("/42", oauthController.startFortytwo);
+router.get("/42/callback", oauthController.fortytwoCallback);
 router.get("/mfa", requireAuth, controller.mfaStatus);
 router.post("/mfa/enroll", requireAuth, validate(mfaEnrollmentSchema), controller.mfaEnrollment);
 router.post("/mfa/enable", requireAuth, validate(mfaCodeSchema), controller.enableMfa);

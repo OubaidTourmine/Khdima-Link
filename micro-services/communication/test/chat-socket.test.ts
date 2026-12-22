@@ -20,11 +20,12 @@ const originalMockAuthEnabled = process.env.MOCK_AUTH_ENABLED;
 let prisma: PrismaClient;
 let io: ReturnType<typeof import("../src/chat-socket.js").attachChatSocket> | undefined;
 let serverUrl: string;
+let messageSentDispatchCount = 0;
 
 async function startServer() {
     const { attachChatSocket } = await import("../src/chat-socket.js");
     const httpServer = createServer();
-    io = attachChatSocket(httpServer);
+    io = attachChatSocket(httpServer, () => { messageSentDispatchCount += 1; });
     const listening = once(httpServer, "listening");
     httpServer.listen(0, "127.0.0.1");
     await listening;
@@ -51,6 +52,7 @@ afterEach(() => {
     }
     clients.clear();
     hiring.overrides.clear();
+    messageSentDispatchCount = 0;
 });
 
 after(async () => {
@@ -121,6 +123,7 @@ test("both participants receive room messages with server-owned sender IDs", { t
         { socket: recruiter, senderId: 20, text: "Hello candidate", spoofedId: 10 },
     ];
     for (const { socket, senderId, text, spoofedId } of exchanges) {
+        const beforeDispatch = messageSentDispatchCount;
         const received = [candidate, recruiter].map((client) =>
             new Promise((resolve) => client.once("chat:message", resolve)),
         );
@@ -133,6 +136,7 @@ test("both participants receive room messages with server-owned sender IDs", { t
         assert.equal(ack.createdAt, saved.createdAt.toISOString());
         const expected = { applicationId: 2, id: saved.id, senderId, text, createdAt: ack.createdAt };
         assert.deepEqual(await Promise.all(received), [expected, expected]);
+        assert.equal(messageSentDispatchCount, beforeDispatch + 1);
     }
 
     // A later acknowledgment on this socket follows any earlier broadcast to it.
@@ -163,7 +167,7 @@ test("locks application 1 even when the client claims it was shortlisted", async
     assert.equal(await prisma.conversation.count({ where: { applicationId: 1 } }), 0);
 });
 
-test("allows joining a rejected application but denies sends", async () => {
+test("an existing rejected conversation is read-only for both participants", async () => {
     const socket = await connectActor("mock-recruiter");
 
     assert.deepEqual(await join(socket, { applicationId: 5 }), { ok: false, error: "Conversation not found" });
@@ -171,12 +175,36 @@ test("allows joining a rejected application but denies sends", async () => {
     const conversation = await prisma.conversation.create({
         data: { applicationId: 5, candidateId: 10, recruiterId: 20 },
     });
-    assert.deepEqual(await join(socket, { applicationId: 5 }), { ok: true });
-    assert.deepEqual(await send(socket, { applicationId: 5, text: "Hello" }), {
-        ok: false,
-        error: "Chat access denied",
-    });
-    assert.equal(await prisma.message.count({ where: { conversationId: conversation.id } }), 0);
+    const candidate = await connectActor();
+    const beforeDispatch = messageSentDispatchCount;
+
+    for (const participant of [candidate, socket]) {
+        assert.deepEqual(
+            await join(participant, { applicationId: 5 }),
+            { ok: true },
+        );
+
+        assert.deepEqual(
+            await send(participant, {
+                applicationId: 5,
+                text: "Hello",
+            }),
+            {
+                ok: false,
+                error: "Conversation is read-only",
+                readOnly: true,
+            },
+        );
+    }
+
+    assert.equal(messageSentDispatchCount, beforeDispatch);
+
+    assert.equal(
+        await prisma.message.count({
+            where: { conversationId: conversation.id },
+        }),
+        0,
+    );
 });
 
 test("rejects invalid application IDs on joins and sends", async () => {
@@ -204,9 +232,11 @@ test("rejects invalid message text and accepts exactly 2,000 characters", async 
     for (const text of [undefined, 123, "", " \t\n", "a".repeat(2_001), "👋".repeat(2_001)]) {
         assert.deepEqual(await send(socket, { applicationId: 2, text }), { ok: false, error: "Invalid message" });
     }
+    assert.equal(messageSentDispatchCount, 0);
     const ack = await send(socket, { applicationId: 2, text: "👋".repeat(2_000) });
     assert.equal(ack.ok, true);
     assert.ok(ack.id > 0);
+    assert.equal(messageSentDispatchCount, 1);
 });
 
 test("requires membership in the exact target room even for an authorized actor", async () => {
@@ -232,10 +262,12 @@ test("rejects a send without broadcasting when PostgreSQL rejects the insert", a
         ALTER TABLE "Message" ADD CONSTRAINT "test_reject_message"
         CHECK ("text" <> 'database rejection test')
     `;
+    const beforeDispatch = messageSentDispatchCount;
     assert.deepEqual(await send(socket, { applicationId: 2, text: "database rejection test" }), {
         ok: false,
         error: "Could not save message",
     });
+    assert.equal(messageSentDispatchCount, beforeDispatch);
     assert.deepEqual(broadcasts, []);
     assert.equal(await prisma.message.count({ where: { text: "database rejection test" } }), 0);
 });
@@ -309,41 +341,40 @@ test("a joined recruiter loses send and receive access when Hiring removes the a
     assert.deepEqual(await send(recruiter, { applicationId, text: deniedText }), { ok: false, error: "Chat access denied" });
     assert.equal(await prisma.message.count({ where: { text: deniedText } }), 0);
 
-    const delivery = new Promise<Parameters<ChatServerEvents["chat:message"]>[0]>((resolve) => {
-        candidate.once("chat:message", resolve);
-    });
-    const ack = await send(candidate, { applicationId, text: "Only the candidate can still read this" });
-    assert.equal(ack.ok, true);
-    const message = await delivery;
-    assert.equal(message.id, ack.id);
+    const pausedText = "Sending is paused until an eligible recruiter is assigned";
+    assert.deepEqual(await send(candidate, { applicationId, text: pausedText }), { ok: false, error: "Chat access denied" });
+    assert.equal(await prisma.message.count({ where: { text: pausedText } }), 0);
+    assert.deepEqual(await join(candidate, { applicationId }), { ok: true });
     // A join response on the recruiter socket follows any earlier message sent to it.
     assert.deepEqual(await join(recruiter, { applicationId }), { ok: false, error: "Chat access denied" });
     assert.deepEqual(received, []);
 });
 
-test("checks Hiring after the insert and suppresses delivery if the recruiter was replaced", async () => {
-    const candidate = await connectActor();
-    const recruiter = await connectActor("mock-recruiter");
-    const applicationId = 2;
-    assert.deepEqual(await join(candidate, { applicationId }), { ok: true });
-    assert.deepEqual(await join(recruiter, { applicationId }), { ok: true });
-    const received: unknown[] = [];
-    recruiter.on("chat:message", (message) => received.push(message));
+for (const [change, recruiterId] of [["replaced", 21], ["removed", null]] as const) {
+    test(`checks Hiring after the insert and suppresses delivery if the recruiter was ${change}`, async () => {
+        const candidate = await connectActor();
+        const recruiter = await connectActor("mock-recruiter");
+        const applicationId = 2;
+        assert.deepEqual(await join(candidate, { applicationId }), { ok: true });
+        assert.deepEqual(await join(recruiter, { applicationId }), { ok: true });
+        const received: unknown[] = [];
+        recruiter.on("chat:message", (message) => received.push(message));
 
-    const text = "Assignment changed between send and delivery";
-    let reads = 0;
-    hiring.overrides.set(applicationId, () => {
-        reads += 1;
-        return { body: { applicationId, candidateId: 10, recruiterId: reads === 1 ? 20 : 21, status: "SHORTLISTED" } };
+        const text = "Assignment changed between send and delivery";
+        let reads = 0;
+        hiring.overrides.set(applicationId, () => {
+            reads += 1;
+            return { body: { applicationId, candidateId: 10, recruiterId: reads === 1 ? 20 : recruiterId, status: "SHORTLISTED" } };
+        });
+
+        const ack = await send(candidate, { applicationId, text });
+        assert.equal(ack.ok, true);
+        assert.equal(reads, 2);
+        assert.equal(await prisma.message.count({ where: { id: ack.id, text } }), 1);
+        assert.deepEqual(await join(recruiter, { applicationId }), { ok: false, error: "Chat access denied" });
+        assert.deepEqual(received, []);
     });
-
-    const ack = await send(candidate, { applicationId, text });
-    assert.equal(ack.ok, true);
-    assert.equal(reads, 2);
-    assert.equal(await prisma.message.count({ where: { id: ack.id, text } }), 1);
-    assert.deepEqual(await join(recruiter, { applicationId }), { ok: false, error: "Chat access denied" });
-    assert.deepEqual(received, []);
-});
+}
 
 test("a stopped Hiring server denies room access and sends from an already joined socket", async () => {
     const candidate = await connectActor();

@@ -150,7 +150,7 @@ export function RecruiterJobApplicants({ jobId }: RecruiterJobApplicantsProps) {
                         Showing {visibleApplications.length} of {totalApplications} applicants
                     </p>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
 
                         {/* Previous page */}
                         <button
@@ -164,6 +164,9 @@ export function RecruiterJobApplicants({ jobId }: RecruiterJobApplicantsProps) {
                         </button>
 
                         {/* Page numbers */}
+                        <span className="text-sm text-secondary sm:hidden" aria-live="polite">
+                            Page {page} of {totalPages}
+                        </span>
                         {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => {
                             const pageNumber = Math.max(1, Math.min(page - 2, totalPages - 4)) + index;
 
@@ -173,7 +176,7 @@ export function RecruiterJobApplicants({ jobId }: RecruiterJobApplicantsProps) {
                                     type="button"
                                     onClick={() => setPage(pageNumber)}
                                     aria-current={page === pageNumber ? 'page' : undefined}
-                                    className={`cursor-pointer rounded-lg px-4 py-2 text-sm ${
+                                    className={`hidden cursor-pointer rounded-lg px-4 py-2 text-sm sm:block ${
                                         page === pageNumber
                                             ? 'bg-slate-900 text-white'
                                             : 'bg-white'

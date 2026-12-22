@@ -15,8 +15,8 @@ export function SearchFilters<T extends string>({
     search, onSearch, placeholder, filterLabel, options, selected, onSelect, grouped = false,
 }: SearchFiltersProps<T>) {
     const groupStyle = grouped
-        ? 'inline-flex flex-wrap gap-1.5 self-start rounded-xl bg-surface-container p-1.5 xl:shrink-0 xl:self-center'
-        : 'flex flex-wrap items-center gap-2 xl:flex-nowrap';
+        ? 'gap-1.5 rounded-xl bg-surface-container p-1.5 sm:self-start xl:self-center'
+        : 'gap-2 sm:items-center';
     const buttonStyle = grouped
         ? 'rounded-xl py-2.5 text-secondary hover:text-on-surface aria-pressed:bg-inverse-surface'
         : 'rounded-full py-2 bg-surface-container-low text-secondary hover:bg-surface-container aria-pressed:bg-on-surface aria-pressed:hover:bg-on-surface';
@@ -35,14 +35,15 @@ export function SearchFilters<T extends string>({
                     className="min-w-0 flex-1 bg-transparent py-3 text-base text-on-surface outline-none placeholder:text-slate-400"
                 />
             </label>
-            <div role="group" aria-label={filterLabel} className={groupStyle}>
+            <div role="group" aria-label={filterLabel}
+                className={`grid grid-cols-2 sm:flex sm:flex-wrap xl:shrink-0 ${groupStyle} ${options.length % 2 ? 'max-sm:[&>button:first-child]:col-span-2' : ''}`}>
                 {options.map(({ value, label }) => (
                     <button
                         key={value}
                         type="button"
                         aria-pressed={selected === value}
                         onClick={() => onSelect(value)}
-                        className={`whitespace-nowrap px-5 text-sm font-semibold transition-colors motion-reduce:transition-none aria-pressed:text-white aria-pressed:hover:text-white aria-pressed:shadow-sm ${buttonStyle}`}
+                        className={`min-h-10 px-1 text-sm font-semibold transition-colors motion-reduce:transition-none aria-pressed:text-white aria-pressed:hover:text-white aria-pressed:shadow-sm sm:min-h-0 sm:px-5 ${buttonStyle}`}
                     >
                         {label}
                     </button>

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
     "test:identity-shortlist": "node --import tsx --test test/integration/identity-shortlist.test.ts",
+    "backfill:assignment-memberships": "tsx scripts/backfill-assignment-memberships.ts",
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsc",
     "start": "node dist/server.js",

@@ -1,21 +1,11 @@
-import { Request, Response, CookieOptions } from "express";
-import { env } from "../../config/env";
+import { Request, Response } from "express";
 import { HttpError } from "../../middleware/errorHandler";
 import * as authService from "./auth.service";
+import { getSessionOptions, REFRESH_COOKIE_NAME } from "./session-options";
 import { adminUsersQuerySchema } from "./auth.schemas";
 import * as mfaService from "./mfa.service";
 import type { z } from "zod";
 import type { mfaEnrollmentSchema } from "./auth.schemas";
-
-const REFRESH_COOKIE = "refresh_token";
-
-const cookieOptions: CookieOptions = {
-    httpOnly: true,
-    secure: env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/auth",
-    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 86_400_000,
-};
 
 const noStore = (res: Response) => res.setHeader("Cache-Control", "no-store");
 
@@ -31,7 +21,7 @@ export async function login(req: Request, res: Response) {
         res.status(202).json(result);
         return;
     }
-    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions);
+    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, getSessionOptions(result.rememberMe).cookieOptions);
     res.json({ accessToken: result.accessToken, user: result.user });
 }
 
@@ -42,7 +32,7 @@ export async function googleLogin(req: Request, res: Response) {
         res.status(202).json(result);
         return;
     }
-    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions);
+    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, getSessionOptions(result.rememberMe).cookieOptions);
     res.json({ accessToken: result.accessToken, user: result.user });
 }
 
@@ -65,8 +55,12 @@ export async function enableMfa(req: Request, res: Response) {
 export async function completeMfaLogin(req: Request, res: Response) {
     noStore(res);
     const sessionUser = await mfaService.completeLoginChallenge(req.body.challengeToken, req.body.code);
-    const { accessToken, refreshToken, user } = await authService.issueSession(sessionUser);
-    res.cookie(REFRESH_COOKIE, refreshToken, cookieOptions);
+    const { accessToken, refreshToken, user, rememberMe } = await authService.issueSession(
+        sessionUser,
+        undefined,
+        req.body.rememberMe ?? false,
+    );
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getSessionOptions(rememberMe).cookieOptions);
     res.json({ accessToken, user });
 }
 
@@ -85,18 +79,18 @@ export async function mfaStatus(_req: Request, res: Response) {
 
 export async function refresh(req: Request, res: Response) {
     noStore(res);
-    const raw = req.cookies?.[REFRESH_COOKIE];
+    const raw = req.cookies?.[REFRESH_COOKIE_NAME];
     if (!raw) throw new HttpError(401, "Missing refresh token");
 
-    const { accessToken, refreshToken, user } = await authService.refresh(raw);
-    res.cookie(REFRESH_COOKIE, refreshToken, cookieOptions);
+    const { accessToken, refreshToken, user, rememberMe } = await authService.refresh(raw);
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, getSessionOptions(rememberMe).cookieOptions);
     res.json({ accessToken, user });
 }
 
 export async function logout(req: Request, res: Response) {
-    const raw = req.cookies?.[REFRESH_COOKIE];
+    const raw = req.cookies?.[REFRESH_COOKIE_NAME];
     if (raw) await authService.logout(raw);
-    res.clearCookie(REFRESH_COOKIE, { ...cookieOptions, maxAge: undefined });
+    res.clearCookie(REFRESH_COOKIE_NAME, getSessionOptions(false).cookieOptions);
     res.status(204).end();
 }
 

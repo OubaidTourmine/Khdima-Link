@@ -1,45 +1,52 @@
 import { Router } from "express";
 
 import { requireUser } from "../../middleware/require-user.js";
+import { requireRole, type NotificationRole } from "../../middleware/require-role.js";
 import { AppError } from "../../utils/app-error.js";
 import { listForUser, markAllAsRead, markAsRead, unreadCount } from "./notification-service.js";
+import { ROLE_NOTIFICATION_TYPES } from "./notification-types.js";
 
-const router = Router();
+export function createNotificationRouter(role: NotificationRole) {
+    const router = Router();
+    const allowedTypes = ROLE_NOTIFICATION_TYPES[role];
 
-router.use(requireUser);
+    router.use(requireUser, requireRole(role));
 
-router.get("/unread-count", async (_req, res) => {
-    const userId = res.locals.userId as string;
-    const count = await unreadCount(userId);
-    res.status(200).json({ count });
-});
-
-router.post("/read-all", async (_req, res) => {
-    const userId = res.locals.userId as string;
-    const result = await markAllAsRead(userId);
-    res.status(200).json(result);
-});
-
-router.get("/", async (req, res) => {
-    const userId = res.locals.userId as string;
-    const limit = parseLimit(req.query.limit);
-    const cursor = parseCursor(req.query.cursor);
-    const unread = parseUnread(req.query.unread);
-
-    const result = await listForUser(userId, {
-        limit,
-        ...(cursor === undefined ? {} : { cursor }),
-        unread,
+    router.get("/unread-count", async (_req, res) => {
+        const userId = res.locals.userId as string;
+        const count = await unreadCount(userId, allowedTypes);
+        res.status(200).json({ count });
     });
 
-    res.status(200).json(result);
-});
+    router.post("/read-all", async (_req, res) => {
+        const userId = res.locals.userId as string;
+        const result = await markAllAsRead(userId, allowedTypes);
+        res.status(200).json(result);
+    });
 
-router.patch("/:id/read", async (req, res) => {
-    const userId = res.locals.userId as string;
-    const notification = await markAsRead(userId, req.params.id);
-    res.status(200).json(notification);
-});
+    router.get("/", async (req, res) => {
+        const userId = res.locals.userId as string;
+        const limit = parseLimit(req.query.limit);
+        const cursor = parseCursor(req.query.cursor);
+        const unread = parseUnread(req.query.unread);
+
+        const result = await listForUser(userId, allowedTypes, {
+            limit,
+            ...(cursor === undefined ? {} : { cursor }),
+            unread,
+        });
+
+        res.status(200).json(result);
+    });
+
+    router.patch("/:id/read", async (req, res) => {
+        const userId = res.locals.userId as string;
+        const notification = await markAsRead(userId, req.params.id, allowedTypes);
+        res.status(200).json(notification);
+    });
+
+    return router;
+}
 
 export function parseLimit(value: unknown): number {
     if (value === undefined) return 20;
@@ -67,5 +74,3 @@ export function parseUnread(value: unknown): boolean {
     if (value === "true") return true;
     throw new AppError("unread must be true when provided", 400);
 }
-
-export default router;

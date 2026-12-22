@@ -106,7 +106,7 @@ export function RecruiterJobForm(props: RecruiterJobFormProps) {
           </div>
         </header>
 
-        <form onSubmit={handleSubmit} className="w-full rounded-2xl bg-white p-6 shadow-sm sm:p-7">
+        <form onSubmit={handleSubmit} className="w-full rounded-2xl bg-white p-4 shadow-sm sm:p-7">
           <fieldset disabled={saving} className="grid min-w-0 divide-y divide-surface-container">
             <section className="pb-6">
               <h2 className="text-xl font-bold text-on-surface">Basic Information</h2>

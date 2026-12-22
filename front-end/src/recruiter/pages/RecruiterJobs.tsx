@@ -211,7 +211,7 @@ export function RecruiterJobs() {
               </ul>
             )}
             {jobsPage.totalPages > 1 && !listError && (
-              <nav aria-label="Job management pagination" className="flex flex-wrap items-center justify-center gap-4">
+              <nav aria-label="Job management pagination" className="flex items-center justify-center gap-3 sm:gap-4 max-sm:[&>button]:px-3">
                 <button
                   type="button"
                   disabled={isLoading || jobsPage.page <= 1}
@@ -219,7 +219,7 @@ export function RecruiterJobs() {
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-surface-container px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
                 >
                   <span aria-hidden="true" className="flex shrink-0"><Icon name="chevron_left" className="text-[18px]" /></span>
-                  Previous
+                  <span className="max-sm:sr-only">Previous</span>
                 </button>
                 <span aria-live="polite" className="text-sm text-secondary">
                   Page {jobsPage.page} of {jobsPage.totalPages}
@@ -230,7 +230,7 @@ export function RecruiterJobs() {
                   onClick={() => setQuery((current) => ({ ...current, page: jobsPage.page + 1 }))}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-surface-container px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
                 >
-                  Next
+                  <span className="max-sm:sr-only">Next</span>
                   <span aria-hidden="true" className="flex shrink-0"><Icon name="chevron_right" className="text-[18px]" /></span>
                 </button>
               </nav>

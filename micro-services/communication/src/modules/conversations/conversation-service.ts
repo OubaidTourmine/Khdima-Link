@@ -46,7 +46,7 @@ export async function getConversation(application: ApplicationChatContext, creat
     let conversation = await findConversationByApplicationId(application.applicationId);
 
     const { applicationId, candidateId, recruiterId } = application;
-    if (!conversation && recruiterId !== null && createFor && canAccessChat(createFor, application, "SEND")) {
+    if (!conversation && application.status !== "REJECTED" && recruiterId !== null && createFor && canAccessChat(createFor, application, "SEND")) {
         conversation = await createConversation({ applicationId, candidateId, recruiterId });
     }
 
@@ -90,7 +90,9 @@ export async function listConversations(actor: ChatActor) {
         return {
             id: conversation.id,
             applicationId: conversation.applicationId,
+            canSend: canAccessChat(actor, application, "SEND"),
             ...conversationParticipants(conversation),
+            recruiterId: application.recruiterId,
             otherParticipant: { firstName: profile?.firstName ?? null, lastName: profile?.lastName ?? null },
             company: summary?.company ?? null,
             job: { id: application.jobId, title: summary?.title ?? null },

@@ -59,7 +59,7 @@ const topics = [
       },
       {
         question: 'What should I do if I suspect someone accessed my account?',
-        answer: 'Secure the email account you use to sign in and contact support with the date and a description of the activity. Keep passwords, verification codes, and recovery codes private.',
+        answer: 'Secure the email account you use to sign in and contact support with the date and a description of the activity. Keep passwords and verification codes private.',
       },
     ],
   },

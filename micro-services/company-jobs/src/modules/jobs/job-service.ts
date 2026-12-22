@@ -1,4 +1,4 @@
-import { findJobs , countJobs , findJobById, findCompanyJob, findCompanyJobsPage, createRecruiterJob as insertRecruiterJob, findRecruiterJobById, listRecruiterJobs as findRecruiterJobs, updateEditableRecruiterJob, transitionRecruiterJobStatus, deleteDraftRecruiterJob } from "./job-repository.js"
+import { findPublishedJobsPage, findJobById, findCompanyJob, findCompanyJobsPage, findJobNotificationSummary, createRecruiterJob as insertRecruiterJob, findRecruiterJobById, listRecruiterJobs as findRecruiterJobs, updateEditableRecruiterJob, transitionRecruiterJobStatus, deleteDraftRecruiterJob } from "./job-repository.js"
 import type { CompanyJobStatusFilter } from "./job-repository.js";
 import { WorkMode } from "../../generated/prisma/enums.js";
 import { HttpError } from "../../utils/http-error.js";
@@ -115,6 +115,21 @@ export async function getCompanyJob(companyId: number, jobId: number) {
     return findCompanyJob(companyId, jobId);
 }
 
+export function mapJobNotificationSummary(job: NonNullable<Awaited<ReturnType<typeof findJobNotificationSummary>>>) {
+    return {
+        jobId: job.id,
+        title: job.title,
+        companyName: job.company.name,
+        recruiterUserIds: [...new Set(job.company.members.map(member => member.identityUserId))].sort(),
+    };
+}
+
+export async function getJobNotificationSummary(jobId: number) {
+    const job = await findJobNotificationSummary(jobId);
+    if (!job) throw new HttpError(404, "Job not found");
+    return mapJobNotificationSummary(job);
+}
+
 export async function getPaginatedCompanyJobs(
     companyId: number,
     page: number,
@@ -135,8 +150,8 @@ export async function getPaginatedCompanyJobs(
 export async function getPaginatedJobs(page : number , limit : number , search : string , location : string , workMode:WorkMode | undefined) 
 {
     const skip = (page - 1) * limit
-    const totalJobs = await countJobs(search ,location ,workMode) 
-    const jobs = (await findJobs(skip , limit , search , location , workMode )).map(job => ({
+    const [totalJobs, records] = await findPublishedJobsPage(skip, limit, search, location, workMode);
+    const jobs = records.map(job => ({
             id : job.id,
             title : job.title,
             description : job.description,

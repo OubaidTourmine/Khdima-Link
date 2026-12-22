@@ -1,6 +1,15 @@
+import type { AuthUser } from '../types/auth';
+
+export function workspaceHome(role: AuthUser['role']) {
+    if (role === 'CANDIDATE') return '/candidate/jobs';
+    if (role === 'RECRUITER') return '/recruiter/jobs';
+    return '/';
+}
+
 // Keep the mounted AuthProvider and let App render the destination.
-export function navigate(path: string) {
-    window.history.pushState(null, '', path);
+export function navigate(path: string, { replace = false } = {}) {
+    if (replace) window.history.replaceState(null, '', path);
+    else window.history.pushState(null, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
     window.scrollTo({ top: 0, behavior: 'instant' });
 }

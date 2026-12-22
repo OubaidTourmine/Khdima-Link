@@ -69,7 +69,7 @@ export function CandidateApplications() {
                         <div
                             role="group"
                             aria-label="Filter applications by status"
-                            className="flex flex-wrap items-center gap-2"
+                            className="grid grid-cols-2 gap-2 max-sm:[&>button:first-child]:col-span-2 sm:flex sm:flex-wrap sm:items-center"
                         >
                             {statusOptions.map((status) => {
                                 const isSelected = selectedStatus === status;
@@ -87,7 +87,7 @@ export function CandidateApplications() {
                                             setSelectedStatus(status);
                                             setCurrentPage(1);
                                         }}
-                                        className={`whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition-colors ${activeClasses}`}
+                                        className={`rounded-full px-1 py-2.5 text-sm font-semibold transition-colors sm:px-5 sm:py-2 ${activeClasses}`}
                                     >
                                         {status}
                                     </button>

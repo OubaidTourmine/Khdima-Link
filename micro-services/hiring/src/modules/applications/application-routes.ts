@@ -7,6 +7,8 @@ import {
     listRecruiterJobApplications,
     listRecruiterJobs,
     patchRecruiterApplicationStatus,
+    patchApplicationAssignment,
+    listUnassignedApplications,
     showApplicationChatContext,
     showApplicationChatContexts,
     showRecruiterApplication,
@@ -26,10 +28,12 @@ export const recruiterRouter = Router();
 recruiterRouter.get("/company", requireRecruiter, showRecruiterCompany);
 recruiterRouter.get("/jobs", requireRecruiter, listRecruiterJobs);
 recruiterRouter.get("/jobs/:jobId/applications", requireRecruiter, listRecruiterJobApplications);
+recruiterRouter.get("/applications/unassigned", requireRecruiter, listUnassignedApplications);
 recruiterRouter.get("/applications/:applicationId", requireRecruiter, showRecruiterApplication);
 recruiterRouter.get("/applications/:applicationId/cv", requireRecruiter, viewRecruiterCv);
 recruiterRouter.get("/applications/:applicationId/cv/download", requireRecruiter, downloadRecruiterCv);
 recruiterRouter.patch("/applications/:applicationId/status", requireRecruiter, patchRecruiterApplicationStatus);
+recruiterRouter.patch("/applications/:applicationId/assignment", requireRecruiter, patchApplicationAssignment);
 
 export const internalApplicationRouter = Router();
 internalApplicationRouter.use("/applications", requireInternalService);

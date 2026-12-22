@@ -108,7 +108,11 @@ function parseCompanyJobsPage(data: unknown, companyId: number, query: CompanyJo
     };
 }
 
-async function getInternalJobs(path: string, notFoundMessage: string): Promise<unknown> {
+async function getInternalJobs(
+    path: string,
+    notFoundMessage: string,
+    body?: { jobIds: number[]; activeCompaniesOnly: true },
+): Promise<unknown> {
     const token = process.env.COMPANY_JOBS_INTERNAL_TOKEN?.trim();
     if (!JOBS_SERVICE_URL?.trim() || !token) {
         throw new AppError(503, "Jobs service is not configured");
@@ -118,8 +122,10 @@ async function getInternalJobs(path: string, notFoundMessage: string): Promise<u
     const signal = AbortSignal.timeout(5000);
     try {
         const response = await fetch(`${baseUrl}${path}`, {
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+            ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
             redirect: "manual",
+            cache: "no-store",
             signal,
         });
         if (!response.ok) {
@@ -140,6 +146,30 @@ async function getInternalJobs(path: string, notFoundMessage: string): Promise<u
         if (error instanceof SyntaxError) throw invalidJobsResponse();
         throw new AppError(503, "Jobs service is temporarily unavailable");
     }
+}
+
+export async function findJobsAtActiveCompanies(jobIds: number[]) {
+    const uniqueIds = [...new Set(jobIds)];
+    const activeJobs = new Set<number>();
+    for (let offset = 0; offset < uniqueIds.length; offset += 1000) {
+        const batch = uniqueIds.slice(offset, offset + 1000);
+        const requested = new Set(batch);
+        try {
+            const result = await getInternalJobs("/internal/jobs/summaries", "Jobs not found", {
+                jobIds: batch, activeCompaniesOnly: true,
+            });
+            if (!isObject(result) || !Array.isArray(result.jobs)) throw invalidJobsResponse();
+            const confirmed = result.jobs.map((job: unknown) => {
+                if (!isObject(job) || !isResourceId(job.id) || !requested.has(job.id)) throw invalidJobsResponse();
+                return job.id;
+            });
+            confirmed.forEach(id => activeJobs.add(id));
+        } catch (error) {
+            // Candidate history is still readable if the legacy recruiter cannot be authorized.
+            if (!(error instanceof AppError)) throw error;
+        }
+    }
+    return activeJobs;
 }
 
 export async function listCompanyJobs(companyId: number, query: CompanyJobsQuery) {
@@ -172,4 +202,52 @@ export async function verifyRecruitingMembership(companyId: number, userId: stri
         throw invalidJobsResponse();
     }
     if (!data.canRecruit) throw new AppError(404, "Company membership not found");
+    if (typeof data.membershipId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.membershipId) ||
+        typeof data.eligibleForAssignmentBackfill !== "boolean") {
+        throw invalidJobsResponse();
+    }
+    return { companyId, role: data.role, membershipId: data.membershipId, eligibleForAssignmentBackfill: data.eligibleForAssignmentBackfill };
+}
+
+
+export interface JobNotificationSummary {
+    jobId: number;
+    title: string;
+    companyName: string;
+    recruiterUserIds: string[];
+}
+
+export async function findJobNotificationSummary(jobId: number): Promise<JobNotificationSummary> {
+    const token = process.env.COMPANY_JOBS_INTERNAL_TOKEN?.trim();
+    const serviceUrl = process.env.JOBS_SERVICE_URL?.trim();
+    if (!serviceUrl || !token) throw new AppError(503, "Jobs service is not configured");
+
+    const signal = AbortSignal.timeout(3000);
+    try {
+        const response = await fetch(`${serviceUrl.replace(/\/+$/, "")}/internal/jobs/${jobId}/notification-summary`, {
+            headers: { Authorization: `Bearer ${token}` },
+            redirect: "manual",
+            cache: "no-store",
+            signal,
+        });
+        if (!response.ok) {
+            void response.body?.cancel().catch(() => {});
+            if (response.status === 404) throw new AppError(404, "Job not found");
+            if (response.status === 401 || response.status === 403) throw new AppError(502, "Jobs service rejected the internal credential");
+            throw new AppError(502, "Jobs service returned an unexpected response");
+        }
+        const data: unknown = await response.json();
+        if (!isObject(data) || data.jobId !== jobId || typeof data.title !== "string" ||
+            typeof data.companyName !== "string" || !Array.isArray(data.recruiterUserIds) ||
+            data.recruiterUserIds.some((id) => typeof id !== "string" || !id.trim())) {
+            throw invalidJobsResponse();
+        }
+        return { jobId, title: data.title, companyName: data.companyName, recruiterUserIds: data.recruiterUserIds };
+    } catch (error) {
+        if (error instanceof AppError) throw error;
+        if (signal.aborted) throw new AppError(504, "Jobs service request timed out");
+        if (error instanceof SyntaxError) throw invalidJobsResponse();
+        throw new AppError(503, "Jobs service is temporarily unavailable");
+    }
 }

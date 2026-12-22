@@ -109,7 +109,7 @@ export function CandidateJobs() {
 
           <form
             onSubmit={handleSearch}
-            className="flex flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_4px_24px_rgba(23,27,43,0.06)] transition-shadow duration-300 focus-within:shadow-md md:flex-row md:items-center"
+            className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_4px_24px_rgba(23,27,43,0.06)] transition-shadow duration-300 focus-within:shadow-md md:flex-row md:items-center md:gap-0"
           >
             <label className="group flex min-h-14 min-w-0 flex-1 items-center gap-3 px-5">
               <span className="sr-only">
@@ -164,7 +164,7 @@ export function CandidateJobs() {
             <div
               role="group"
               aria-label="Filter jobs by work mode"
-              className="inline-flex flex-wrap gap-1.5 rounded-xl bg-surface-container p-1.5"
+              className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-surface-container p-1.5 sm:inline-flex sm:w-auto"
             >
               {workModeOptions.map((option) => {
                 const isSelected = workMode === option;
@@ -206,7 +206,7 @@ export function CandidateJobs() {
           {totalPages > 1 && (
             <nav
               aria-label="Jobs pagination"
-              className="flex items-center justify-center gap-4"
+              className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 max-sm:[&>button]:px-3"
             >
               <button
                 type="button"

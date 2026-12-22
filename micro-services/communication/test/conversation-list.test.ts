@@ -120,10 +120,12 @@ test("lists only authorized conversations and one latest message for either part
         const unavailableMetadata = { otherParticipant: { firstName: null, lastName: null }, company: null };
         assert.deepEqual(await response.json(), { conversations: [
             { id: shortlisted.id, applicationId: 2, ...participants, ...unavailableMetadata, job: { id: 2, title: null },
+                canSend: true,
                 unreadCount: credential === "mock-candidate" ? 1 : 2, latestMessage: {
                 id: latest.id, senderId: 20, text: "Thanks for applying", createdAt: createdAt.toISOString(),
             } },
             { id: rejected.id, applicationId: 5, ...participants, ...unavailableMetadata, job: { id: 5, title: null },
+                canSend: false,
                 unreadCount: 0, latestMessage: null },
         ] });
         assert.equal(hiring.batchRequests.length, 1);

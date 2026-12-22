@@ -1,6 +1,7 @@
 import type { Notification } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import type { BuiltNotification } from "../../events/contracts.js";
+import type { NotificationType } from "../../generated/prisma/enums.js";
 
 export type NotificationListItem = Pick<
     Notification,
@@ -20,17 +21,25 @@ export async function createNotification(entry: BuiltNotification): Promise<Noti
     });
 }
 
-export async function markOneAsRead(userId: string, id: string): Promise<number> {
+export async function markOneAsRead(
+    userId: string,
+    id: string,
+    allowedTypes: readonly NotificationType[],
+): Promise<number> {
     const result = await prisma.notification.updateMany({
-        where: { id, userId, readAt: null },
+        where: { id, userId, type: { in: [...allowedTypes] }, readAt: null },
         data: { readAt: new Date() },
     });
     return result.count;
 }
 
-export async function findOwned(userId: string, id: string): Promise<NotificationListItem | null> {
+export async function findOwned(
+    userId: string,
+    id: string,
+    allowedTypes: readonly NotificationType[],
+): Promise<NotificationListItem | null> {
     return prisma.notification.findFirst({
-        where: { id, userId },
+        where: { id, userId, type: { in: [...allowedTypes] } },
         select: {
             id: true,
             type: true,
@@ -43,9 +52,9 @@ export async function findOwned(userId: string, id: string): Promise<Notificatio
     });
 }
 
-export async function markAllAsRead(userId: string): Promise<number> {
+export async function markAllAsRead(userId: string, allowedTypes: readonly NotificationType[]): Promise<number> {
     const result = await prisma.notification.updateMany({
-        where: { userId, readAt: null },
+        where: { userId, type: { in: [...allowedTypes] }, readAt: null },
         data: { readAt: new Date() },
     });
     return result.count;
@@ -54,12 +63,14 @@ export async function markAllAsRead(userId: string): Promise<number> {
 export async function findUserNotificationCursor(
     userId: string,
     cursor: string,
+    allowedTypes: readonly NotificationType[],
     unread: boolean,
 ): Promise<boolean> {
     const notification = await prisma.notification.findFirst({
         where: {
             id: cursor,
             userId,
+            type: { in: [...allowedTypes] },
             ...(unread ? { readAt: null } : {}),
         },
         select: { id: true },
@@ -69,11 +80,13 @@ export async function findUserNotificationCursor(
 
 export async function listUserNotifications(
     userId: string,
+    allowedTypes: readonly NotificationType[],
     options: { take: number; cursor?: string; unread: boolean },
 ): Promise<NotificationListItem[]> {
     return prisma.notification.findMany({
         where: {
             userId,
+            type: { in: [...allowedTypes] },
             ...(options.unread ? { readAt: null } : {}),
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -91,8 +104,11 @@ export async function listUserNotifications(
     });
 }
 
-export async function countUserUnreadNotifications(userId: string): Promise<number> {
+export async function countUserUnreadNotifications(
+    userId: string,
+    allowedTypes: readonly NotificationType[],
+): Promise<number> {
     return prisma.notification.count({
-        where: { userId, readAt: null },
+        where: { userId, type: { in: [...allowedTypes] }, readAt: null },
     });
 }

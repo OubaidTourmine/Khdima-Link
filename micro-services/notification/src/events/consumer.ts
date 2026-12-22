@@ -4,6 +4,7 @@ import type { Channel, ChannelModel, ConsumeMessage } from "amqplib";
 import { buildNotification, validateNotificationEvent } from "./contracts.js";
 import {
     assertTopology,
+    CONSUMED_ROUTING_KEYS,
     NOTIFICATION_QUEUE,
     RETRY_QUEUE,
 } from "./rabbitmq.js";
@@ -28,6 +29,12 @@ export async function handleRawMessage(
     msg: ConsumeMessage,
     dependencies: MessageHandlerDependencies = defaultDependencies,
 ): Promise<void> {
+    if (!CONSUMED_ROUTING_KEYS.includes(msg.fields.routingKey as (typeof CONSUMED_ROUTING_KEYS)[number])) {
+        console.warn("[notification-service] acknowledging unhandled RabbitMQ routing key:", msg.fields.routingKey);
+        channel.ack(msg);
+        return;
+    }
+
     let parsed: unknown;
     try {
         parsed = JSON.parse(msg.content.toString("utf8")) as unknown;

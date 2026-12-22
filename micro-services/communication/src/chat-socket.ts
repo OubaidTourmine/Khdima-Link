@@ -8,8 +8,9 @@ import { findApplicationChatContext } from "./clients/hiring-client.js";
 import { authenticateChatActor } from "./middleware/chat-auth.js";
 import { getConversation, hasMatchingParticipants } from "./modules/conversations/conversation-service.js";
 import { saveMessage } from "./modules/messages/message-service.js";
+import { publishMessageSentAfterAck } from "./events/message-sent.js";
 
-type ErrorResult = { ok: false; error: string };
+type ErrorResult = { ok: false; error: string; readOnly?: boolean };
 type MessageReceipt = { id: number; createdAt: string };
 type JoinAck = (result: { ok: true } | ErrorResult) => void;
 type SendAck = (result: ({ ok: true } & MessageReceipt) | ErrorResult) => void;
@@ -20,6 +21,7 @@ export interface ChatClientEvents {
 }
 
 export interface ChatServerEvents {
+    "chat:permissions-changed": () => void;
     "chat:message": (message: MessageReceipt & {
         applicationId: number;
         senderId: ParticipantId;
@@ -39,7 +41,10 @@ function getApplicationId(data: unknown): number | null {
     return id;
 }
 
-export function attachChatSocket(httpServer: HttpServer) {
+export function attachChatSocket(
+    httpServer: HttpServer,
+    dispatchMessageSent: typeof publishMessageSentAfterAck = publishMessageSentAfterAck,
+) {
     const io = new Server<
         ChatClientEvents,
         ChatServerEvents,
@@ -71,8 +76,10 @@ export function attachChatSocket(httpServer: HttpServer) {
 
             const application = await findApplicationChatContext(applicationId);
 
-            if (!application || !canAccessChat(actor, application, "READ"))
+            if (!application || !canAccessChat(actor, application, "READ")) {
+                await socket.leave(`conversation:${applicationId}`);
                 return ack({ ok: false, error: "Chat access denied" });
+            }
 
             try {
                 const conversation = await getConversation(application, actor);
@@ -103,11 +110,18 @@ export function attachChatSocket(httpServer: HttpServer) {
                 return ack({ ok: false, error: "Invalid message" });
 
             const application = await findApplicationChatContext(applicationId);
-
-            if (!application || !canAccessChat(actor, application, "SEND"))
-                return ack({ ok: false, error: "Chat access denied" });
-
             const room = `conversation:${applicationId}`;
+
+            if (!application || !canAccessChat(actor, application, "READ")) {
+                await socket.leave(room);
+                return ack({ ok: false, error: "Chat access denied" });
+            }
+
+            if (!canAccessChat(actor, application, "SEND")) {
+                if (application.status === "REJECTED")
+                    return ack({ ok: false, error: "Conversation is read-only", readOnly: true });
+                return ack({ ok: false, error: "Chat access denied" });
+            }
 
             if (!socket.rooms.has(room))
                 return ack({ ok: false, error: "Join conversation first" });
@@ -126,7 +140,7 @@ export function attachChatSocket(httpServer: HttpServer) {
             const receipt = { id: message.id, createdAt: message.createdAt.toISOString() };
             const recipients = await io.in(room).fetchSockets();
             const current = await findApplicationChatContext(applicationId);
-            if (current && hasMatchingParticipants(conversation, current)) {
+            if (current && hasMatchingParticipants(conversation, current) && canAccessChat(actor, current, "SEND")) {
                 const event = { ...receipt, applicationId, senderId: message.senderId, text: message.text };
                 for (const recipient of recipients) {
                     if (recipient.rooms.has(room) && canAccessChat(recipient.data.actor, current, "READ")) {
@@ -136,6 +150,9 @@ export function attachChatSocket(httpServer: HttpServer) {
             }
 
             ack({ ok: true, ...receipt });
+            if (current && hasMatchingParticipants(conversation, current) && canAccessChat(actor, current, "SEND")) {
+                dispatchMessageSent(applicationId, current, actor, message);
+            }
         });
     });
 

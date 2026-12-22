@@ -20,9 +20,9 @@ export default function CvSelector({
       {cvs.map((cv) => (
         <label
           key={cv.id}
-          className="flex cursor-pointer items-center gap-4 rounded-xl bg-[#f5f3ff] p-4"
+          className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#f5f3ff] p-3 sm:gap-4 sm:p-4"
         >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#efeb9c]">
+          <div className="hidden size-12 shrink-0 items-center justify-center rounded-xl bg-[#efeb9c] sm:flex">
             <span className="text-xl">▤</span>
           </div>
 

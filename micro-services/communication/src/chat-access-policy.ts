@@ -11,6 +11,7 @@ export type ApplicationChatContext = {
     candidateId: ParticipantId;
     recruiterId: ParticipantId | null;
     status: ApplicationStatus;
+    jobId?: number;
 };
 
 export type ParticipantId = number | string;
@@ -64,6 +65,7 @@ export function canAccessChat(
         (actor.role === "CANDIDATE" && actor.userId === candidateId) ||
         (actor.role === "RECRUITER" && actor.userId === recruiterId);
     if (!isParticipant) return false;
+    if (action === "SEND" && recruiterId === null) return false;
 
     switch (status) {
         case "SHORTLISTED":

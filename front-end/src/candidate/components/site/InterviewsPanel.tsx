@@ -19,10 +19,19 @@ export function InterviewsPanel() {
     const [error, setError] = useState<string | null>(null);
     const [reloadTick, setReloadTick] = useState(0);
 
-    useEffect(() => {
-        const controller = new AbortController();
+    function loadTab(tab: InterviewStatus) {
+        if (tab === activeTab && error === null) return;
         setIsLoading(true);
         setError(null);
+        if (tab === activeTab) {
+            setReloadTick((value) => value + 1);
+        } else {
+            setActiveTab(tab);
+        }
+    }
+
+    useEffect(() => {
+        const controller = new AbortController();
 
         listCandidateInterviews(request, activeTab, controller.signal)
             .then((result) => {
@@ -50,7 +59,7 @@ export function InterviewsPanel() {
                 activeTab={activeTab}
                 upcomingCount={counts.upcoming}
                 completedCount={counts.completed}
-                onTabChange={setActiveTab}
+                onTabChange={loadTab}
             />
 
             {isLoading ? (
@@ -62,7 +71,7 @@ export function InterviewsPanel() {
                     <p>{error}</p>
                     <button
                         type="button"
-                        onClick={() => setReloadTick((value) => value + 1)}
+                        onClick={() => loadTab(activeTab)}
                         className="mt-3 text-sm font-semibold underline"
                     >
                         Retry

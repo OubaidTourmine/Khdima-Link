@@ -44,6 +44,7 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     const keys = generateKeyPairSync("ed25519");
     const jobsToken = randomBytes(32).toString("base64url");
     const hiringToken = randomBytes(32).toString("base64url");
+    const membershipEventsToken = randomBytes(32).toString("base64url");
     const displayNamesToken = randomBytes(32).toString("base64url");
     Object.assign(process.env, {
         NODE_ENV: "test",
@@ -53,6 +54,7 @@ test("real candidate upload and application lead to tracking, shortlist and pers
         JWT_PUBLIC_KEY_B64: keys.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
         COMPANY_JOBS_INTERNAL_TOKEN: jobsToken,
         HIRING_INTERNAL_TOKEN: hiringToken,
+        HIRING_MEMBERSHIP_EVENTS_TOKEN: membershipEventsToken,
         IDENTITY_DISPLAY_NAMES_TOKEN: displayNamesToken,
     });
 
@@ -103,6 +105,9 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     await jobsPrisma.$connect();
     const company = await jobsPrisma.company.create({ data: { name: "Shortlist integration" } });
     t.after(async () => {
+        const departures = await jobsPrisma.membershipDeparture.findMany({ where: { companyId: company.id } });
+        await jobsPrisma.membershipOutbox.deleteMany({ where: { membershipId: { in: departures.map(row => row.membershipId) } } });
+        await jobsPrisma.membershipDeparture.deleteMany({ where: { companyId: company.id } });
         await jobsPrisma.job.deleteMany({ where: { companyId: company.id } });
         await jobsPrisma.company.delete({ where: { id: company.id } });
         await jobsPrisma.$disconnect();
@@ -112,7 +117,7 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     } });
     await jobsPrisma.companyMember.createMany({ data: [
         { companyId: company.id, identityUserId: recruiter.id, role: "OWNER" },
-        { companyId: company.id, identityUserId: unrelated.id, role: "RECRUITER" },
+        { companyId: company.id, identityUserId: unrelated.id, role: "OWNER" },
     ] });
     const jobsServer = createServer((await import("../../../company-jobs/src/app.js")).default);
     servers.push(jobsServer);
@@ -194,7 +199,8 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     const shortlistPath = `/api/recruiter/applications/${applicationId}`;
     const before = await request(hiringEndpoint, contextPath, hiringToken);
     assert.equal(before.status, 200);
-    assert.deepEqual(await before.json(), { applicationId, candidateUserId: candidate.id, recruiterUserId: null, status: "UNDER_REVIEW" });
+    assert.deepEqual(await before.json(), { applicationId, candidateUserId: candidate.id, recruiterUserId: null, status: "UNDER_REVIEW",
+        effectiveRecruiterUserId: null, assignmentState: "UNASSIGNED", assignmentVersion: 0, chatHandoffPending: false });
     const internalWithJwt = await request(hiringEndpoint, contextPath, candidate.token);
     assert.equal(internalWithJwt.status, 401);
     await internalWithJwt.body?.cancel();
@@ -218,9 +224,10 @@ test("real candidate upload and application lead to tracking, shortlist and pers
         await once(socket, "connect");
         return socket;
     }
-    const send = (socket: ChatClient, text: string) =>
-        socket.timeout(5_000).emitWithAck("chat:send", { applicationId, text, senderId: unrelated.id });
-    const join = (socket: ChatClient) => socket.timeout(5_000).emitWithAck("conversation:join", { applicationId });
+    const send = (socket: ChatClient, text: string, targetApplicationId = applicationId) =>
+        socket.timeout(5_000).emitWithAck("chat:send", { applicationId: targetApplicationId, text, senderId: unrelated.id });
+    const join = (socket: ChatClient, targetApplicationId = applicationId) =>
+        socket.timeout(5_000).emitWithAck("conversation:join", { applicationId: targetApplicationId });
 
     const [header, payload, signature] = candidate.token.split(".");
     assert(header && payload && signature);
@@ -319,7 +326,9 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     await jobsPrisma.job.update({ where: { id: job.id }, data: { status: "CLOSED" } });
 
     for (const [user, socket] of [[candidate, candidateSocket], [recruiter, recruiterSocket]] as const) {
-        assert.deepEqual(await send(socket, "Sending after rejection"), locked);
+        assert.deepEqual(await send(socket, "Sending after rejection"), {
+            ok: false, error: "Conversation is read-only", readOnly: true,
+        });
         assert.deepEqual(await join(socket), { ok: true });
         const history = await request(endpoint, historyPath, user.token);
         assert.equal(history.status, 200);
@@ -332,6 +341,7 @@ test("real candidate upload and application lead to tracking, shortlist and pers
         const { conversations } = await list.json();
         assert.equal(conversations.length, 1);
         assert.deepEqual(conversations[0], {
+            canSend: false,
             id: conversation.id, applicationId, candidateId: candidate.id, recruiterId: recruiter.id,
             otherParticipant: { firstName: other.firstName, lastName: other.lastName },
             company: { id: company.id, name: company.name },
@@ -350,4 +360,184 @@ test("real candidate upload and application lead to tracking, shortlist and pers
     assert.deepEqual(await (await request(endpoint, unreadPath, recruiter.token)).json(), { unreadConversations: 1 });
     assert.deepEqual(await join(unrelatedSocket), locked);
     assert.equal(await communicationPrisma.message.count({ where: { conversationId: conversation.id } }), 2);
+
+    const activeJob = await jobsPrisma.job.create({ data: {
+        companyId: company.id, title: "Active integration job", description: "Test job", location: "Remote", workMode: "REMOTE",
+    } });
+    const active = await hiringPrisma.application.create({ data: {
+        candidateUserId: candidate.id, jobId: activeJob.id, cvId: application.cvId,
+    } });
+    const activeShortlist = await request(hiringEndpoint, `/api/recruiter/applications/${active.id}/status`,
+        recruiter.token, "PATCH", { status: "SHORTLISTED" });
+    assert.equal(activeShortlist.status, 200);
+    await activeShortlist.body?.cancel();
+    assert.deepEqual(await join(candidateSocket, active.id), { ok: true });
+    assert.deepEqual(await join(recruiterSocket, active.id), { ok: true });
+    const activeChat = await communicationPrisma.conversation.findUniqueOrThrow({ where: { applicationId: active.id } });
+    const activeRead = `/api/conversations/${activeChat.id}/read`;
+    const activeHistory = `/api/conversations/${activeChat.id}/messages`;
+    const fromCandidate = await send(candidateSocket, "Candidate history", active.id);
+    const fromRecruiter = await send(recruiterSocket, "Recruiter history", active.id);
+    assert(fromCandidate.ok && fromRecruiter.ok);
+    for (const [token, lastReadMessageId] of [[candidate.token, fromRecruiter.id], [recruiter.token, fromCandidate.id]] as const) {
+        const cursor = await request(endpoint, activeRead, token, "PATCH", { lastReadMessageId });
+        assert.equal(cursor.status, 200);
+        await cursor.body?.cancel();
+    }
+    const savedChat = await communicationPrisma.conversation.findUniqueOrThrow({ where: { id: activeChat.id } });
+    const messages = await communicationPrisma.message.findMany({ where: { conversationId: activeChat.id }, orderBy: { id: "asc" } });
+
+    delete process.env.COMPANY_JOBS_INTERNAL_TOKEN;
+    try {
+        assert.deepEqual(await send(candidateSocket, "Paused during lookup outage", active.id), locked);
+        assert.deepEqual(await send(recruiterSocket, "Recruiter lookup unavailable", active.id), locked);
+        const denied = await request(endpoint, activeRead, recruiter.token, "PATCH", { lastReadMessageId: fromRecruiter.id });
+        assert.equal(denied.status, 404);
+        await denied.body?.cancel();
+        assert.equal((await request(endpoint, activeHistory, candidate.token)).status, 200);
+    } finally {
+        process.env.COMPANY_JOBS_INTERNAL_TOKEN = jobsToken;
+    }
+    assert.deepEqual(await join(recruiterSocket, active.id), { ok: true });
+
+    const removed = await request(process.env.JOBS_SERVICE_URL!, `/api/company-jobs/companies/${company.id}/members/${recruiter.id}`,
+        unrelated.token, "DELETE");
+    assert.equal(removed.status, 204);
+    assert(recruiterSocket.connected);
+    const leaked: unknown[] = [];
+    recruiterSocket.on("chat:message", message => leaked.push(message));
+    assert.deepEqual(await send(candidateSocket, "Paused after departure", active.id), locked);
+    assert.deepEqual(await send(recruiterSocket, "No access after departure", active.id), locked);
+    assert.deepEqual(await join(recruiterSocket, active.id), locked);
+    assert.deepEqual(await (await request(endpoint, "/api/conversations", recruiter.token)).json(), { conversations: [] });
+    assert.deepEqual(await (await request(endpoint, unreadPath, recruiter.token)).json(), { unreadConversations: 0 });
+    const { conversations } = await (await request(endpoint, "/api/conversations", candidate.token)).json();
+    assert.equal(conversations.find((row: { id: number }) => row.id === activeChat.id)?.recruiterId, null);
+    const readDenied = await request(endpoint, activeRead, recruiter.token, "PATCH", { lastReadMessageId: fromRecruiter.id });
+    assert.equal(readDenied.status, 404);
+    await readDenied.body?.cancel();
+    assert.equal((await request(endpoint, activeHistory, recruiter.token)).status, 404);
+    const history = await request(endpoint, activeHistory, candidate.token);
+    assert.equal(history.status, 200);
+    assert.deepEqual((await history.json()).messages.map(({ senderId }: { senderId: string }) => senderId), [candidate.id, recruiter.id]);
+    assert.deepEqual(await communicationPrisma.message.findMany({ where: { conversationId: activeChat.id }, orderBy: { id: "asc" } }), messages);
+    assert.deepEqual(await communicationPrisma.conversation.findUnique({ where: { id: activeChat.id } }), savedChat);
+    assert.deepEqual(leaked, []);
+
+    const departure = await jobsPrisma.membershipDeparture.findFirstOrThrow({ where: { companyId: company.id, identityUserId: recruiter.id } });
+    const event = await jobsPrisma.membershipOutbox.findUniqueOrThrow({ where: { membershipId: departure.membershipId } });
+    try {
+        const processed = await request(hiringEndpoint, "/internal/membership-events", membershipEventsToken, "POST", {
+            id: event.id, type: event.eventType, payload: event.payload,
+        });
+        assert.equal(processed.status, 204);
+        const reassigned = await request(hiringEndpoint, `/api/recruiter/applications/${active.id}/assignment`,
+            unrelated.token, "PATCH", { recruiterUserId: unrelated.id, expectedVersion: 2 });
+        assert.equal(reassigned.status, 200, await reassigned.clone().text());
+        await reassigned.body?.cancel();
+        assert.deepEqual(await join(unrelatedSocket, active.id), locked);
+        assert.deepEqual(await send(unrelatedSocket, "Waiting for handoff", active.id), locked);
+        assert.deepEqual(await send(candidateSocket, "Still paused after reassignment", active.id), locked);
+        assert.deepEqual(await (await request(endpoint, "/api/conversations", unrelated.token)).json(), { conversations: [] });
+        assert.equal((await request(endpoint, activeHistory, unrelated.token)).status, 404);
+        assert.equal((await request(endpoint, activeRead, unrelated.token, "PATCH", { lastReadMessageId: fromRecruiter.id })).status, 404);
+        const preserved = await request(endpoint, activeHistory, candidate.token);
+        assert.equal(preserved.status, 200);
+        assert.equal((await preserved.json()).messages.length, 2);
+        assert.deepEqual(await communicationPrisma.conversation.findUnique({ where: { id: activeChat.id } }), savedChat);
+    } finally {
+        await hiringPrisma.endedMembership.deleteMany({ where: { membershipId: departure.membershipId } });
+    }
+
+    await t.test("company deletion revokes live Hiring and chat access before the outbox is delivered", async () => {
+        const [chatJob, openJob] = await jobsPrisma.job.createManyAndReturn({ data: [
+            { companyId: company.id, title: "Deletion chat", description: "Job", location: "Remote", workMode: "REMOTE" },
+            { companyId: company.id, title: "Deletion applications", description: "Job", location: "Remote", workMode: "REMOTE" },
+        ] });
+        const submitted = await submit(candidate.token, chatJob.id);
+        assert.equal(submitted.status, 201);
+        const { id } = await submitted.json();
+        const applicationPath = `/api/recruiter/applications/${id}`;
+        const shortlisted = await request(hiringEndpoint, applicationPath + "/status",
+            unrelated.token, "PATCH", { status: "SHORTLISTED" });
+        assert.equal(shortlisted.status, 200);
+        await shortlisted.body?.cancel();
+        const beforeCv = await request(hiringEndpoint, applicationPath + "/cv", unrelated.token);
+        assert.equal(beforeCv.status, 200);
+        assert.equal(await beforeCv.text(), pdf);
+        const historyRecords = () => hiringPrisma.applicationStatusHistory.findMany({ where: { applicationId: id }, orderBy: { id: "asc" } });
+        const statusHistory = await historyRecords();
+        assert.equal(statusHistory.length, 1);
+        assert.deepEqual(await join(candidateSocket, id), { ok: true });
+        assert.deepEqual(await join(unrelatedSocket, id), { ok: true });
+        const saved = await send(unrelatedSocket, "Keep this history after deletion", id);
+        assert(saved.ok);
+        const archived = await communicationPrisma.conversation.findUniqueOrThrow({ where: { applicationId: id } });
+        const messagePath = `/api/conversations/${archived.id}/messages`;
+        const oldCompanyMembership = await jobsPrisma.companyMember.findUniqueOrThrow({ where: { identityUserId: unrelated.id } });
+        const jobsEndpoint = process.env.JOBS_SERVICE_URL!;
+        const companyPath = "/api/company-jobs/companies/me";
+        const profile = await request(jobsEndpoint, companyPath, unrelated.token);
+        assert.equal(profile.status, 200);
+        const tag = profile.headers.get("Membership-ETag");
+        assert(tag);
+        await profile.body?.cancel();
+        const deletion = await fetch(jobsEndpoint + companyPath, {
+            method: "DELETE", headers: { Authorization: `Bearer ${unrelated.token}`, "If-Match": tag },
+        });
+        assert.equal(deletion.status, 204);
+        const queued = await jobsPrisma.membershipOutbox.findUniqueOrThrow({ where: { membershipId: oldCompanyMembership.membershipId } });
+        assert.equal(queued.deliveredAt, null);
+        assert.equal(await hiringPrisma.endedMembership.count({ where: { membershipId: queued.membershipId } }), 0);
+        assert(unrelatedSocket.connected);
+
+        for (const path of ["/api/recruiter/company", "/api/recruiter/jobs",
+            `/api/recruiter/jobs/${chatJob.id}/applications`, applicationPath, applicationPath + "/cv", applicationPath + "/cv/download"]) {
+            const denied = await request(hiringEndpoint, path, unrelated.token);
+            assert.equal(denied.status, 404, path);
+            await denied.body?.cancel();
+        }
+        const newApplication = await submit(candidate.token, openJob.id);
+        assert.equal(newApplication.status, 404);
+        assert.deepEqual(await newApplication.json(), { error: "Job not found or not available" });
+        assert.equal(await hiringPrisma.application.count({ where: { jobId: openJob.id } }), 0);
+
+        const delivered: unknown[] = [];
+        const observe = (message: { applicationId: number }) => { if (message.applicationId === id) delivered.push(message); };
+        candidateSocket.on("chat:message", observe);
+        unrelatedSocket.on("chat:message", observe);
+        assert.deepEqual(await send(candidateSocket, "Candidate after company deletion", id), locked);
+        assert.deepEqual(await send(unrelatedSocket, "Recruiter after company deletion", id), locked);
+        assert.deepEqual(await join(unrelatedSocket, id), locked);
+        assert.deepEqual(delivered, []);
+        assert.equal(await communicationPrisma.message.count({ where: { conversationId: archived.id } }), 1);
+        const recruiterHistory = await request(endpoint, messagePath, unrelated.token);
+        assert.equal(recruiterHistory.status, 404);
+        await recruiterHistory.body?.cancel();
+        const candidateHistory = await request(endpoint, messagePath, candidate.token);
+        assert.equal(candidateHistory.status, 200);
+        assert.equal((await candidateHistory.json()).messages[0].id, saved.id);
+        const archivedList = await request(endpoint, "/api/conversations", candidate.token);
+        const { conversations: rows } = await archivedList.json();
+        assert.deepEqual(rows.find((row: { id: number }) => row.id === archived.id).company, { id: company.id, name: company.name });
+        const trackingAfter = await request(hiringEndpoint, "/api/applications/me", candidate.token);
+        assert.equal(trackingAfter.status, 200);
+        const { applications } = await trackingAfter.json();
+        assert(applications.some((row: { id: number; status: string }) => row.id === id && row.status === "SHORTLISTED"));
+        assert.deepEqual(await hiringPrisma.cV.findUnique({ where: { id: cvId } }), cv);
+        assert.deepEqual(await historyRecords(), statusHistory);
+
+        try {
+            const processed = await request(hiringEndpoint, "/internal/membership-events", membershipEventsToken, "POST", {
+                id: queued.id, type: queued.eventType, payload: queued.payload,
+            });
+            assert.equal(processed.status, 204);
+            const historical = await hiringPrisma.application.findUniqueOrThrow({ where: { id } });
+            assert.equal(historical.status, "SHORTLISTED");
+            assert.equal(historical.recruiterUserId, null);
+            assert.deepEqual(await historyRecords(), statusHistory);
+        } finally {
+            await hiringPrisma.endedMembership.deleteMany({ where: { membershipId: queued.membershipId } });
+        }
+    });
 });

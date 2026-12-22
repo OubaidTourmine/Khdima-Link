@@ -1,6 +1,7 @@
 import express from 'express';
 import { errorHandler } from './middleware/error-handler.js';
-import { createCompanyRouter } from './modules/company/company.routes.js';
+import { companyProfileRouter } from './modules/company/company.routes.js';
+import { companyInvitationRouter, invitationRouter } from './modules/invitations/invitation-routes.js';
 import jobsRouter, { internalJobRouter, internalJobSummaryRouter } from './modules/jobs/job-routes.js';
 import {
   internalMembershipRouter,
@@ -17,11 +18,11 @@ export function createApp(serviceName = 'company-jobs') {
     response.json({ status: 'ok', service: serviceName });
   });
   app.use('/api/company-jobs/jobs', jobsRouter);
-  app.use('/api/company-jobs/companies', membershipRouter);
+  app.use('/api/company-jobs/companies', companyInvitationRouter, companyProfileRouter, membershipRouter);
+  app.use('/api/company-jobs/invitations', invitationRouter);
   app.use('/internal/companies', internalMembershipRouter, internalJobRouter);
   app.use('/internal/jobs', internalJobSummaryRouter);
   app.use('/internal/recruiters', internalRecruiterRouter);
-  app.use(`/api/${serviceName}`, createCompanyRouter(serviceName));
   app.use('/api/company-jobs/recruiter/jobs', recruiterJobRouter);
 
   app.use(express.json({ limit: '100kb' }));

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { after, test } from 'node:test';
 import { createApp } from '../src/app.js';
+import { mapJobNotificationSummary } from '../src/modules/jobs/job-service.js';
+
+const internalToken = randomUUID();
+const previousInternalToken = process.env.COMPANY_JOBS_INTERNAL_TOKEN;
+process.env.COMPANY_JOBS_INTERNAL_TOKEN = internalToken;
 
 async function withApp(run: (url: string) => Promise<void>) {
   const server = createApp().listen(0, '127.0.0.1');
@@ -17,23 +23,69 @@ async function withApp(run: (url: string) => Promise<void>) {
   }
 }
 
-test('health and the existing status contract work without a database or identity service', async () => {
+test('health works without a database or identity service', async () => {
   await withApp(async (url) => {
     const health = await fetch(`${url}/health`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { status: 'ok', service: 'company-jobs' });
-    const status = await fetch(`${url}/api/company-jobs/status`);
-    assert.equal(status.status, 200);
-    assert.deepEqual(await status.json(), {
-      service: 'company-jobs', status: 'starter-ready',
-      message: 'Replace this endpoint with the first real service contract.',
-    });
   });
+});
+
+test('notification summary requires the internal bearer token before validating the job ID', async () => {
+  await withApp(async (url) => {
+    for (const authorization of [undefined, `Bearer ${randomUUID()}`]) {
+      const response = await fetch(`${url}/internal/jobs/1/notification-summary`, {
+        headers: authorization ? { Authorization: authorization } : undefined,
+      });
+      assert.equal(response.status, 401);
+      assert.deepEqual(await response.json(), { error: 'Unauthorized' });
+    }
+  });
+});
+
+test('notification summary rejects malformed and out-of-range IDs', async () => {
+  await withApp(async (url) => {
+    for (const jobId of ['abc', '0', '2147483648']) {
+      const response = await fetch(`${url}/internal/jobs/${jobId}/notification-summary`, {
+        headers: { Authorization: `Bearer ${internalToken}` },
+      });
+      assert.equal(response.status, 400, jobId);
+      assert.deepEqual(await response.json(), { error: 'Invalid job ID' });
+    }
+  });
+});
+
+test('notification summary mapping deduplicates and sorts member user IDs', () => {
+  assert.deepEqual(mapJobNotificationSummary({
+    id: 7,
+    title: 'Backend Engineer',
+    company: {
+      name: 'Example Company',
+      members: [
+        { identityUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+        { identityUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+        { identityUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+      ],
+    },
+  }), {
+    jobId: 7,
+    title: 'Backend Engineer',
+    companyName: 'Example Company',
+    recruiterUserIds: [
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    ],
+  });
+});
+
+after(() => {
+  if (previousInternalToken === undefined) delete process.env.COMPANY_JOBS_INTERNAL_TOKEN;
+  else process.env.COMPANY_JOBS_INTERNAL_TOKEN = previousInternalToken;
 });
 
 test('removed scaffold assets return 404', async () => {
   await withApp(async (url) => {
-    for (const path of ['/', '/index.html', '/style.css']) {
+    for (const path of ['/', '/index.html', '/style.css', '/api/company-jobs/status']) {
       const response = await fetch(`${url}${path}`);
       assert.equal(response.status, 404);
       assert.deepEqual(await response.json(), { error: 'not_found' });
@@ -51,14 +103,14 @@ test('unknown routes, source files, and secrets return JSON 404 responses', asyn
   });
 });
 
-test('company creation is not implemented, even with client-supplied identity and role', async () => {
+test('company creation requires authentication at the documented route', async () => {
   await withApp(async (url) => {
-    for (const path of ['/companies', '/api/company-jobs/companies']) {
+    for (const [path, status] of [['/companies', 404], ['/api/company-jobs/companies', 401]] as const) {
       const response = await fetch(`${url}${path}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: 'Example', userId: 'someone', role: 'OWNER' }),
       });
-      assert.equal(response.status, 404);
+      assert.equal(response.status, status);
     }
   });
 });

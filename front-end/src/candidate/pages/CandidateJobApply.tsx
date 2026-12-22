@@ -165,13 +165,13 @@ export default function CandidateJobApply({
         <Topbar pageTitle="Apply for a Job" workspaceTitle="Candidate Workspace" />
 
         {/* Centered page content */}
-        <main className="w-full min-w-0 flex-1 p-4 sm:p-8">
+        <main className="w-full min-w-0 flex-1 wrap-anywhere p-4 sm:p-8">
 
           {/* Back to job details */}
           <BackLink href={`/candidate/jobs/${job.id}`}>Back to Job Details</BackLink>
 
           {/* Job information */}
-          <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight text-slate-900 sm:text-5xl">
+          <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl xl:text-5xl">
             Apply for {job.title}
           </h1>
 
@@ -190,7 +190,7 @@ export default function CandidateJobApply({
           </p>
 
           {/* Application card */}
-          <section className="mt-5 overflow-hidden rounded-2xl border border-slate-100 border-t-[5px] border-t-[#ebe69a] bg-white p-6 shadow-sm sm:p-10">
+          <section className="mt-5 rounded-2xl border border-slate-100 border-t-[5px] border-t-[#ebe69a] bg-white p-4 shadow-sm sm:p-10">
 
             {/* CV section */}
             <div className="flex items-center justify-between gap-4">

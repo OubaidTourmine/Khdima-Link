@@ -1,5 +1,5 @@
 import type { Response , Request , NextFunction} from 'express'
-import {getPaginatedJobs  , getJobById as getOneJob, getCompanyJob, getPaginatedCompanyJobs}   from './job-service.js'
+import {getPaginatedJobs  , getJobById as getOneJob, getCompanyJob, getPaginatedCompanyJobs, getJobNotificationSummary as getJobNotificationSummaryService}   from './job-service.js'
 
 import { WorkMode } from "../../generated/prisma/enums.js";
 import { findJobSummaries } from "./job-repository.js";
@@ -25,7 +25,32 @@ export async function getJobSummaries(req: Request, res: Response) {
         res.status(400).json({ error: "Invalid jobIds" });
         return;
     }
-    res.json({ jobs: await findJobSummaries(ids) });
+    const activeCompaniesOnly: unknown = req.body?.activeCompaniesOnly;
+    if (activeCompaniesOnly !== undefined && typeof activeCompaniesOnly !== "boolean") {
+        res.status(400).json({ error: "Invalid activeCompaniesOnly" });
+        return;
+    }
+    res.json({ jobs: await findJobSummaries(ids, activeCompaniesOnly === true) });
+}
+
+export async function getJobNotificationSummary(req: Request, res: Response, next: NextFunction) {
+    const param = req.params.jobId;
+    if (typeof param !== "string" || !/^[0-9]+$/.test(param)) {
+        res.status(400).json({ error: "Invalid job ID" });
+        return;
+    }
+
+    const jobId = Number(param);
+    if (!Number.isSafeInteger(jobId) || jobId <= 0 || jobId > 2_147_483_647) {
+        res.status(400).json({ error: "Invalid job ID" });
+        return;
+    }
+
+    try {
+        res.status(200).json(await getJobNotificationSummaryService(jobId));
+    } catch (error) {
+        next(error);
+    }
 }
 
 function parsePositiveInteger(value: unknown, max: number) {

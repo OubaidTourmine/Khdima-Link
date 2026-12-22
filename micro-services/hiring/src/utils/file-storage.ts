@@ -30,7 +30,29 @@ export async function deleteFile(fullpath: string) {
     await unlink(fullpath);
 }
 
-export async function openCvFile(storageKey: string) {
+export async function deleteCvFile(storageKey: string) {
+    if (storageKey.length !== 40 || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/.test(storageKey)) {
+        throw new AppError(404, "CV not found");
+    }
+    if (process.platform !== "linux") throw new Error("CV file deletion is unsupported on this platform");
+
+    const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+    let uploads: FileHandle | undefined;
+    let directory: FileHandle | undefined;
+    try {
+        uploads = await open(uploadsDirectory, directoryFlags);
+        directory = await open(`/proc/self/fd/${uploads.fd}/${cvDirectory}`, directoryFlags);
+        await unlink(`/proc/self/fd/${directory.fd}/${storageKey}`);
+    } finally {
+        await directory?.close().catch(() => {});
+        await uploads?.close().catch(() => {});
+    }
+}
+
+export async function openCvFile(
+    storageKey: string,
+    options: { logMissing?: boolean; missingMessage?: string } = {},
+) {
     if (storageKey.length !== 40 || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/.test(storageKey)) {
         throw new AppError(404, "CV not found");
     }
@@ -62,7 +84,11 @@ export async function openCvFile(storageKey: string) {
         await file?.close().catch(() => {});
         if (error instanceof AppError) throw error;
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOENT" || code === "ELOOP" || code === "ENOTDIR") {
+        if (code === "ENOENT") {
+            if (options.logMissing) console.error("CV file is missing from storage", { storageKey });
+            throw new AppError(404, options.missingMessage ?? "CV not found");
+        }
+        if (code === "ELOOP" || code === "ENOTDIR") {
             throw new AppError(404, "CV not found");
         }
         throw new AppError(500, "Could not read CV");

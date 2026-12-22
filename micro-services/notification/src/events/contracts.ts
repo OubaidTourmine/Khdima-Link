@@ -4,6 +4,7 @@ export const EVENT_EXCHANGE = "hireflow.events" as const;
 
 export const APPLICATION_CREATED_EVENT_TYPE = "ApplicationCreated" as const;
 export const INTERVIEW_SCHEDULED_EVENT_TYPE = "InterviewScheduled" as const;
+export const INTERVIEW_UPDATED_EVENT_TYPE = "InterviewUpdated" as const;
 export const APPLICATION_ACCEPTED_EVENT_TYPE = "ApplicationAccepted" as const;
 export const APPLICATION_REJECTED_EVENT_TYPE = "ApplicationRejected" as const;
 export const MESSAGE_SENT_EVENT_TYPE = "MessageSent" as const;
@@ -11,6 +12,7 @@ export const MESSAGE_READ_EVENT_TYPE = "MessageRead" as const;
 
 export const APPLICATION_CREATED_ROUTING_KEY = "application.created" as const;
 export const INTERVIEW_SCHEDULED_ROUTING_KEY = "interview.scheduled" as const;
+export const INTERVIEW_UPDATED_ROUTING_KEY = "interview.updated" as const;
 export const APPLICATION_ACCEPTED_ROUTING_KEY = "application.accepted" as const;
 export const APPLICATION_REJECTED_ROUTING_KEY = "application.rejected" as const;
 export const MESSAGE_SENT_ROUTING_KEY = "message.sent" as const;
@@ -19,6 +21,7 @@ export const MESSAGE_READ_ROUTING_KEY = "message.read" as const;
 export const EVENT_TYPES = {
     ApplicationCreated: APPLICATION_CREATED_EVENT_TYPE,
     InterviewScheduled: INTERVIEW_SCHEDULED_EVENT_TYPE,
+    InterviewUpdated: INTERVIEW_UPDATED_EVENT_TYPE,
     ApplicationAccepted: APPLICATION_ACCEPTED_EVENT_TYPE,
     ApplicationRejected: APPLICATION_REJECTED_EVENT_TYPE,
     MessageSent: MESSAGE_SENT_EVENT_TYPE,
@@ -28,6 +31,7 @@ export const EVENT_TYPES = {
 export const ROUTING_KEYS = {
     ApplicationCreated: APPLICATION_CREATED_ROUTING_KEY,
     InterviewScheduled: INTERVIEW_SCHEDULED_ROUTING_KEY,
+    InterviewUpdated: INTERVIEW_UPDATED_ROUTING_KEY,
     ApplicationAccepted: APPLICATION_ACCEPTED_ROUTING_KEY,
     ApplicationRejected: APPLICATION_REJECTED_ROUTING_KEY,
     MessageSent: MESSAGE_SENT_ROUTING_KEY,
@@ -56,12 +60,15 @@ export interface ApplicationCreatedPayload {
 
 export interface InterviewScheduledPayload {
     applicationId: string;
+    interviewId?: string;
     jobTitle: string;
     companyName: string;
     candidateUserId: string;
     scheduledAt: string;
     location?: string;
 }
+
+export interface InterviewUpdatedPayload extends InterviewScheduledPayload {}
 
 export interface ApplicationOutcomePayload {
     applicationId: string;
@@ -76,7 +83,8 @@ export interface MessageSentPayload {
     senderUserId: string;
     senderName: string;
     recipientUserIds: string[];
-    preview: string;
+    senderRole?: "CANDIDATE" | "RECRUITER";
+    senderCompanyName?: string;
 }
 
 export interface MessageReadPayload {
@@ -87,6 +95,7 @@ export interface MessageReadPayload {
 
 export type ApplicationCreatedEvent = EventEnvelope<typeof APPLICATION_CREATED_EVENT_TYPE, ApplicationCreatedPayload>;
 export type InterviewScheduledEvent = EventEnvelope<typeof INTERVIEW_SCHEDULED_EVENT_TYPE, InterviewScheduledPayload>;
+export type InterviewUpdatedEvent = EventEnvelope<typeof INTERVIEW_UPDATED_EVENT_TYPE, InterviewUpdatedPayload>;
 export type ApplicationAcceptedEvent = EventEnvelope<typeof APPLICATION_ACCEPTED_EVENT_TYPE, ApplicationOutcomePayload>;
 export type ApplicationRejectedEvent = EventEnvelope<typeof APPLICATION_REJECTED_EVENT_TYPE, ApplicationOutcomePayload>;
 export type MessageSentEvent = EventEnvelope<typeof MESSAGE_SENT_EVENT_TYPE, MessageSentPayload>;
@@ -95,6 +104,7 @@ export type MessageReadEvent = EventEnvelope<typeof MESSAGE_READ_EVENT_TYPE, Mes
 export type NotificationEvent =
     | ApplicationCreatedEvent
     | InterviewScheduledEvent
+    | InterviewUpdatedEvent
     | ApplicationAcceptedEvent
     | ApplicationRejectedEvent
     | MessageSentEvent
@@ -206,9 +216,11 @@ function validatePayload(type: EventType, payload: unknown): string[] {
             addStringArrayProblems(payload, "recruiterUserIds", "payload", problems);
             break;
         case INTERVIEW_SCHEDULED_EVENT_TYPE:
+        case INTERVIEW_UPDATED_EVENT_TYPE:
             for (const field of ["applicationId", "candidateUserId"]) {
                 addIdProblem(payload, field, "payload", problems);
             }
+            if (payload.interviewId !== undefined) addIdProblem(payload, "interviewId", "payload", problems);
             for (const field of ["jobTitle", "companyName"]) {
                 addStringProblem(payload, field, "payload", problems);
             }
@@ -227,15 +239,23 @@ function validatePayload(type: EventType, payload: unknown): string[] {
             }
             break;
         case MESSAGE_SENT_EVENT_TYPE: {
-            for (const field of ["messageId", "conversationId", "senderUserId"]) {
+            for (const field of ["messageId", "conversationId"]) {
                 addIdProblem(payload, field, "payload", problems);
+            }
+            if (typeof payload.senderUserId !== "string" || !UUID_PATTERN.test(payload.senderUserId)) {
+                problems.push("payload.senderUserId must be a UUID string");
             }
             addStringProblem(payload, "senderName", "payload", problems);
             addStringArrayProblems(payload, "recipientUserIds", "payload", problems);
-            if (typeof payload.preview !== "string") {
-                problems.push("payload.preview must be a string");
-            } else if (Array.from(payload.preview).length > 100) {
-                problems.push("payload.preview must be at most 100 characters");
+            if (
+                payload.senderRole !== undefined
+                && payload.senderRole !== "CANDIDATE"
+                && payload.senderRole !== "RECRUITER"
+            ) {
+                problems.push("payload.senderRole must be CANDIDATE or RECRUITER when provided");
+            }
+            if (payload.senderCompanyName !== undefined && typeof payload.senderCompanyName !== "string") {
+                problems.push("payload.senderCompanyName must be a string when provided");
             }
             if (
                 isNonEmptyString(payload.senderUserId)
@@ -305,9 +325,9 @@ export function buildNotification(event: NotificationEvent): BuiltNotification[]
         case APPLICATION_CREATED_EVENT_TYPE:
             return event.payload.recruiterUserIds.map((userId) => ({
                 userId,
-                type: "APPLICATION_SUBMITTED",
-                title: "New application",
-                body: `${event.payload.candidateName} applied for ${event.payload.jobTitle} at ${event.payload.companyName}`,
+                type: "NEW_APPLICATION",
+                title: "New Application",
+                body: `${event.payload.candidateName} applied for ${event.payload.jobTitle}.`,
                 data: {
                     applicationId: event.payload.applicationId,
                     jobId: event.payload.jobId,
@@ -316,41 +336,35 @@ export function buildNotification(event: NotificationEvent): BuiltNotification[]
                 sourceEventId,
             }));
         case INTERVIEW_SCHEDULED_EVENT_TYPE:
+        case INTERVIEW_UPDATED_EVENT_TYPE: {
+            const updated = event.type === INTERVIEW_UPDATED_EVENT_TYPE;
             return [{
                 userId: event.payload.candidateUserId,
-                type: "INTERVIEW_SCHEDULED",
-                title: "Interview scheduled",
-                body: `Your interview for ${event.payload.jobTitle} at ${event.payload.companyName} is scheduled for ${event.payload.scheduledAt}`,
+                type: updated ? "INTERVIEW_UPDATED" : "INTERVIEW_SCHEDULED",
+                title: updated ? "Interview Updated" : "Interview Scheduled",
+                body: updated
+                    ? `Your interview for ${event.payload.jobTitle} at ${event.payload.companyName} has been updated.`
+                    : `Your interview for ${event.payload.jobTitle} at ${event.payload.companyName} has been scheduled.`,
                 data: {
                     applicationId: event.payload.applicationId,
+                    ...(event.payload.interviewId === undefined ? {} : { interviewId: event.payload.interviewId }),
+                    scheduledAt: event.payload.scheduledAt,
                     ...(event.payload.location === undefined ? {} : { location: event.payload.location }),
                 },
                 sourceEventId,
             }];
+        }
         case APPLICATION_ACCEPTED_EVENT_TYPE:
-            return [{
-                userId: event.payload.candidateUserId,
-                type: "APPLICATION_ACCEPTED",
-                title: "Application accepted",
-                body: `Your application for ${event.payload.jobTitle} at ${event.payload.companyName} was accepted`,
-                data: { applicationId: event.payload.applicationId },
-                sourceEventId,
-            }];
         case APPLICATION_REJECTED_EVENT_TYPE:
-            return [{
-                userId: event.payload.candidateUserId,
-                type: "APPLICATION_REJECTED",
-                title: "Application update",
-                body: `Your application for ${event.payload.jobTitle} at ${event.payload.companyName} was not accepted`,
-                data: { applicationId: event.payload.applicationId },
-                sourceEventId,
-            }];
+            return [];
         case MESSAGE_SENT_EVENT_TYPE:
             return event.payload.recipientUserIds.map((userId) => ({
                 userId,
                 type: "NEW_MESSAGE",
-                title: `New message from ${event.payload.senderName}`,
-                body: `${event.payload.senderName}: ${event.payload.preview}`,
+                title: "New Message",
+                body: event.payload.senderRole === "RECRUITER" && event.payload.senderCompanyName
+                    ? `${event.payload.senderName} from ${event.payload.senderCompanyName} sent you a message.`
+                    : `${event.payload.senderName} sent you a message.`,
                 data: {
                     conversationId: event.payload.conversationId,
                     messageId: event.payload.messageId,

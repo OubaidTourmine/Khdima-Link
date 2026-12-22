@@ -4,7 +4,6 @@ import { Sidebar } from "../../components/site/Sidebar";
 import { Topbar } from "../../components/site/Topbar";
 import { ApplicationJourney } from "../components/ui/ApplicationJourney";
 import { useMyApplications } from '../hooks/useMyApplications';
-import { ApplicationMessageLink } from '../../components/ui/ApplicationMessageLink';
 
 interface CandidateApplicationDetailsProps {
     applicationId: string;
@@ -23,12 +22,9 @@ export function CandidateApplicationDetails({ applicationId }: CandidateApplicat
             />
             <div className="min-w-0 flex-1">
                 <Topbar pageTitle="Application Details" workspaceTitle="Candidate Workspace" />
-                <main className="p-4 sm:p-8">
+                <main className="wrap-anywhere p-4 sm:p-8">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <BackLink href="/candidate/applications">Back to My Applications</BackLink>
-                        {application && !error && !isLoading && (
-                            <ApplicationMessageLink role="candidate" applicationId={application.id} status={application.status} />
-                        )}
                     </div>
 
                     {isLoading ? (
@@ -43,7 +39,7 @@ export function CandidateApplicationDetails({ applicationId }: CandidateApplicat
                                 <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-inverse-surface text-lg font-bold text-inverse-on-surface">
                                     {application.company.charAt(0).toUpperCase()}
                                 </div>
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_12rem]">
                                     <h1 className="text-xl font-bold">{application.jobTitle}</h1>
                                     <p className="mt-1 text-sm text-secondary">
                                         {application.company} · Applied {application.submittedAt}

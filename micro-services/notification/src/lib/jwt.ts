@@ -28,7 +28,9 @@ export function initializeJwtVerifier(): void {
     }
 }
 
-export async function verifyAccessToken(token: string): Promise<{ userId: string; role?: string }> {
+export type IdentityRole = "CANDIDATE" | "RECRUITER";
+
+export async function verifyAccessToken(token: string): Promise<{ userId: string; role?: IdentityRole }> {
     initializeJwtVerifier();
 
     const { payload } = await jwtVerify(token, publicKey!, {
@@ -41,8 +43,9 @@ export async function verifyAccessToken(token: string): Promise<{ userId: string
         throw new Error("Invalid access token");
     }
 
-    return {
-        userId: payload.sub,
-        ...(typeof payload.role === "string" ? { role: payload.role } : {}),
-    };
+    const role = payload.role === "CANDIDATE" || payload.role === "RECRUITER"
+        ? payload.role
+        : undefined;
+
+    return { userId: payload.sub, ...(role ? { role } : {}) };
 }

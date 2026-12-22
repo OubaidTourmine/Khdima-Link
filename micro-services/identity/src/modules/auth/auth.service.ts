@@ -4,6 +4,7 @@ import { env } from "../../config/env";
 import { HttpError } from "../../middleware/errorHandler";
 import { hashPassword, verifyPassword, verifyDummy } from "./password";
 import { signAccessToken, generateRefreshToken, hashToken } from "./tokens";
+import { getSessionOptions } from "./session-options";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { RegisterInput, LoginInput, GoogleLoginInput, AdminUserUpdateInput } from "./auth.schemas";
 import { createLoginChallenge } from "./mfa.service";
@@ -51,7 +52,7 @@ async function verifyGoogleCredential(idToken: string) {
 export async function googleLogin(input: GoogleLoginInput) {
     const { subject, email, firstName, lastName } = await verifyGoogleCredential(input.idToken);
     let user = await prisma.user.findFirst({
-        where: { oauthAccounts: { some: { provider: "google", providerUserId: subject } } },
+        where: { oauthAccounts: { some: { provider: "GOOGLE", providerUserId: subject } } },
     });
 
     if (!user) {
@@ -71,13 +72,13 @@ export async function googleLogin(input: GoogleLoginInput) {
                     lastName,
                     role: input.role,
                     emailVerifiedAt: new Date(),
-                    oauthAccounts: { create: { provider: "google", providerUserId: subject } },
+                    oauthAccounts: { create: { provider: "GOOGLE", providerUserId: subject } },
                 },
             });
         } catch (error) {
             if (!(typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) throw error;
             const linked = await prisma.oAuthAccount.findUnique({
-                where: { provider_providerUserId: { provider: "google", providerUserId: subject } },
+                where: { provider_providerUserId: { provider: "GOOGLE", providerUserId: subject } },
             });
             user = linked ? await prisma.user.findUnique({ where: { id: linked.userId } }) : null;
             if (!user) {
@@ -98,7 +99,7 @@ export async function linkGoogleAccount(userId: string, idToken: string) {
     if (!user || user.status !== "ACTIVE") throw new HttpError(401, "Inactive or invalid account");
 
     const linked = await prisma.oAuthAccount.findUnique({
-        where: { provider_providerUserId: { provider: "google", providerUserId: subject } },
+        where: { provider_providerUserId: { provider: "GOOGLE", providerUserId: subject } },
     });
     if (linked) {
         if (linked.userId !== userId) throw new HttpError(409, "This Google account is linked to another HireFlow account");
@@ -110,11 +111,11 @@ export async function linkGoogleAccount(userId: string, idToken: string) {
         throw new HttpError(409, "This Google email belongs to another HireFlow account");
     }
     try {
-        await prisma.oAuthAccount.create({ data: { userId, provider: "google", providerUserId: subject } });
+        await prisma.oAuthAccount.create({ data: { userId, provider: "GOOGLE", providerUserId: subject } });
     } catch (error) {
         if (!(typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) throw error;
         const racedLink = await prisma.oAuthAccount.findUnique({
-            where: { provider_providerUserId: { provider: "google", providerUserId: subject } },
+            where: { provider_providerUserId: { provider: "GOOGLE", providerUserId: subject } },
         });
         if (racedLink?.userId !== userId) throw new HttpError(409, "This Google account is linked to another HireFlow account");
     }
@@ -137,7 +138,7 @@ export async function reauthenticateForMfa(
 
     const { subject } = await verifyGoogleCredential(proof.googleIdToken);
     const linked = await prisma.oAuthAccount.findUnique({
-        where: { provider_providerUserId: { provider: "google", providerUserId: subject } },
+        where: { provider_providerUserId: { provider: "GOOGLE", providerUserId: subject } },
     });
     if (linked?.userId !== userId) throw new HttpError(401, "Reauthentication failed");
 }
@@ -172,19 +173,23 @@ export async function issueSession(
         lastName: string;
     },
     familyId: string = crypto.randomUUID(),
+    rememberMe = false,
 ) {
     const refreshToken = generateRefreshToken();
+    const { expiresAt } = getSessionOptions(rememberMe);
     await prisma.refreshToken.create({
         data: {
             userId: user.id,
             tokenHash: hashToken(refreshToken),
             familyId,
-            expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
+            rememberMe,
+            expiresAt,
         },
     });
     return {
         accessToken: await signAccessToken(user),
         refreshToken,
+        rememberMe,
         user: publicUser(user),
     };
 }
@@ -196,9 +201,9 @@ async function createLoginResult(user: {
     firstName: string;
     lastName: string;
     mfaEnabledAt?: Date | null;
-}) {
-    if (user.mfaEnabledAt) return createLoginChallenge(user.id);
-    return issueSession(user);
+}, rememberMe = false) {
+    if (user.mfaEnabledAt) return { ...await createLoginChallenge(user.id), rememberMe };
+    return issueSession(user, undefined, rememberMe);
 }
 
 export async function login(input: LoginInput) {
@@ -214,7 +219,7 @@ export async function login(input: LoginInput) {
     if (user.status !== "ACTIVE") {
         throw new HttpError(401, "Invalid credentials");
     }
-    return createLoginResult(user);
+    return createLoginResult(user, input.rememberMe ?? false);
 }
 
 export async function refresh(rawToken: string) {
@@ -258,7 +263,7 @@ export async function refresh(rawToken: string) {
         throw new HttpError(401, "Invalid refresh token");
     }
 
-    return issueSession(row.user, row.familyId);
+    return issueSession(row.user, row.familyId, row.rememberMe);
 }
 
 export async function logout(rawToken: string) {

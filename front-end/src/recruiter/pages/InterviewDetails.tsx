@@ -84,14 +84,9 @@ export function RecruiterInterviewDetailsPage({ interviewId }: { interviewId: st
     const [action, setAction] = useState<InterviewConfirmationAction | null>(null);
 
     useEffect(() => {
-        if (!hasValidNewTarget && !hasValidInterviewId) {
-            setLoadState('not-found');
-            return;
-        }
+        if (!hasValidNewTarget && !hasValidInterviewId) return;
 
         const controller = new AbortController();
-        setLoadState('loading');
-        setActionError(null);
 
         const loader = isNewRoute
             ? getRecruiterApplicationInterview(request, queryApplicationId, controller.signal)

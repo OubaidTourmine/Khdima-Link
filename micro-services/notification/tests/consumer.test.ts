@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConsumeMessage } from "amqplib";
 
 import { handleRawMessage } from "../src/events/consumer.js";
+import { APPLICATION_ACCEPTED_ROUTING_KEY, APPLICATION_REJECTED_ROUTING_KEY, EVENT_EXCHANGE, INTERVIEW_UPDATED_ROUTING_KEY } from "../src/events/contracts.js";
+import { assertTopology, CONSUMED_ROUTING_KEYS, NOTIFICATION_QUEUE } from "../src/events/rabbitmq.js";
+import type { BuiltNotification } from "../src/events/contracts.js";
 import { emitNotificationsCreated, onNotificationsCreated } from "../src/modules/notifications/notification-events.js";
 import type { MessageHandlerDependencies } from "../src/events/consumer.js";
 
@@ -19,19 +22,23 @@ const event = {
 const saved = {
     id: "22222222-2222-4222-8222-222222222222",
     userId: event.payload.recruiterUserIds[0]!,
-    type: "APPLICATION_SUBMITTED" as const,
-    title: "New application",
-    body: "Ada applied for Engineer at HireFlow",
+    type: "NEW_APPLICATION" as const,
+    title: "New Application",
+    body: "Ada applied for Engineer.",
     data: { applicationId: "app-1" },
     sourceEventId: event.eventId,
     readAt: null,
     createdAt: new Date("2026-01-02T03:04:05.000Z"),
 };
 
-function makeMessage(content: string, headers: Record<string, unknown> = {}): ConsumeMessage {
+function makeMessage(
+    content: string,
+    headers: Record<string, unknown> = {},
+    routingKey = "application.created",
+): ConsumeMessage {
     return {
         content: Buffer.from(content),
-        fields: {} as ConsumeMessage["fields"],
+        fields: { routingKey } as ConsumeMessage["fields"],
         properties: { headers } as ConsumeMessage["properties"],
     } as ConsumeMessage;
 }
@@ -116,5 +123,134 @@ describe("RabbitMQ event handler", () => {
         expect(channel.nack).toHaveBeenCalledWith(msg, false, false);
         expect(channel.publish).not.toHaveBeenCalled();
         expect(channel.ack).not.toHaveBeenCalled();
+    });
+
+    it("acks accepted and rejected application events without creating notifications", async () => {
+        for (const [type, routingKey] of [
+            ["ApplicationAccepted", APPLICATION_ACCEPTED_ROUTING_KEY],
+            ["ApplicationRejected", APPLICATION_REJECTED_ROUTING_KEY],
+        ] as const) {
+            const channel = makeChannel();
+            const create = vi.fn();
+            const outcomeEvent = {
+                ...event,
+                type,
+                payload: {
+                    applicationId: "application-1",
+                    jobTitle: "Engineer",
+                    companyName: "HireFlow",
+                    candidateUserId: event.payload.candidateUserId,
+                },
+            };
+            const msg = makeMessage(JSON.stringify(outcomeEvent), {}, routingKey);
+            await handleRawMessage(channel, msg, defaultDeps(create));
+            expect(channel.ack).toHaveBeenCalledWith(msg);
+            expect(channel.nack).not.toHaveBeenCalled();
+            expect(create).not.toHaveBeenCalled();
+        }
+    });
+
+    it("acks and logs unknown routing keys without retrying or dead-lettering", async () => {
+        const channel = makeChannel();
+        const create = vi.fn();
+        const msg = makeMessage(JSON.stringify(event), {}, "interview.deleted");
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        await handleRawMessage(channel, msg, defaultDeps(create));
+        expect(channel.ack).toHaveBeenCalledWith(msg);
+        expect(channel.nack).not.toHaveBeenCalled();
+        expect(channel.publish).not.toHaveBeenCalled();
+        expect(create).not.toHaveBeenCalled();
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("unhandled RabbitMQ routing key"), "interview.deleted");
+    });
+
+    it("persists two updates of the same interview when their event ids differ", async () => {
+        const channel = makeChannel();
+        const emitted: unknown[][] = [];
+        const create = vi.fn(async (entries: BuiltNotification[]) => ({
+            created: entries.map((entry, index) => ({
+                ...entry,
+                id: `55555555-5555-4555-8555-55555555555${index}`,
+                readAt: null,
+                createdAt: new Date("2026-01-02T03:04:05.000Z"),
+            })) as never[],
+            duplicates: 0,
+        }));
+        const firstEvent = {
+            ...event,
+            type: "InterviewUpdated",
+            payload: {
+                applicationId: "application-1",
+                interviewId: "interview-1",
+                jobTitle: "Engineer",
+                companyName: "HireFlow",
+                candidateUserId: event.payload.candidateUserId,
+                scheduledAt: event.occurredAt,
+            },
+        };
+        const secondEvent = { ...firstEvent, eventId: "66666666-6666-4666-8666-666666666666" };
+        const emit = (notifications: Parameters<typeof emitNotificationsCreated>[0]): void => { emitted.push(notifications); };
+
+        await handleRawMessage(channel, makeMessage(JSON.stringify(firstEvent), {}, INTERVIEW_UPDATED_ROUTING_KEY), defaultDeps(create, emit));
+        await handleRawMessage(channel, makeMessage(JSON.stringify(secondEvent), {}, INTERVIEW_UPDATED_ROUTING_KEY), defaultDeps(create, emit));
+
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(create.mock.calls.map(([entries]) => entries[0]?.sourceEventId)).toEqual([
+            event.eventId,
+            secondEvent.eventId,
+        ]);
+        expect(emitted).toHaveLength(2);
+        expect(channel.ack).toHaveBeenCalledTimes(2);
+        expect(channel.nack).not.toHaveBeenCalled();
+    });
+
+    it("creates only one row and emits once when the same event id is delivered twice", async () => {
+        const channel = makeChannel();
+        const emitted: unknown[][] = [];
+        const persistedKeys = new Set<string>();
+        const create = vi.fn(async (entries: BuiltNotification[]) => {
+            const created = entries.flatMap((entry, index) => {
+                const uniqueKey = `${entry.sourceEventId}:${entry.userId}`;
+                if (persistedKeys.has(uniqueKey)) return [];
+                persistedKeys.add(uniqueKey);
+                return [{
+                    ...entry,
+                    id: `77777777-7777-4777-8777-77777777777${index}`,
+                    readAt: null,
+                    createdAt: new Date("2026-01-02T03:04:05.000Z"),
+                }];
+            });
+            return { created: created as never[], duplicates: entries.length - created.length };
+        });
+        const emit = (notifications: Parameters<typeof emitNotificationsCreated>[0]): void => { emitted.push(notifications); };
+        const body = JSON.stringify({ ...event, type: "InterviewUpdated", payload: {
+            applicationId: "application-1", interviewId: "interview-1", jobTitle: "Engineer",
+            companyName: "HireFlow", candidateUserId: event.payload.candidateUserId, scheduledAt: event.occurredAt,
+        } });
+
+        await handleRawMessage(channel, makeMessage(body, {}, INTERVIEW_UPDATED_ROUTING_KEY), defaultDeps(create, emit));
+        await handleRawMessage(channel, makeMessage(body, {}, INTERVIEW_UPDATED_ROUTING_KEY), defaultDeps(create, emit));
+
+        expect(create).toHaveBeenCalledTimes(2);
+        expect([...persistedKeys]).toEqual([`${event.eventId}:${event.payload.candidateUserId}`]);
+        expect(emitted).toHaveLength(1);
+        expect(channel.ack).toHaveBeenCalledTimes(2);
+        expect(channel.nack).not.toHaveBeenCalled();
+    });
+
+    it("declares the four active bindings and explicitly unbinds accepted and rejected", async () => {
+        expect(CONSUMED_ROUTING_KEYS).toEqual([
+            "application.created", "interview.scheduled", "interview.updated", "message.sent",
+        ]);
+        const channel = {
+            assertExchange: vi.fn(async () => undefined),
+            assertQueue: vi.fn(async () => undefined),
+            bindQueue: vi.fn(async (_queue: string, _exchange: string, _routingKey: string) => undefined),
+            unbindQueue: vi.fn(async (_queue: string, _exchange: string, _routingKey: string) => undefined),
+        };
+        await assertTopology(channel as never);
+        expect(channel.unbindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, APPLICATION_ACCEPTED_ROUTING_KEY);
+        expect(channel.unbindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, APPLICATION_REJECTED_ROUTING_KEY);
+        expect(channel.bindQueue.mock.calls.filter(([queue]) => queue === NOTIFICATION_QUEUE)).toHaveLength(4);
+        expect(channel.bindQueue).toHaveBeenCalledWith(NOTIFICATION_QUEUE, EVENT_EXCHANGE, INTERVIEW_UPDATED_ROUTING_KEY);
     });
 });

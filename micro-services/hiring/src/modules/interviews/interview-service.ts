@@ -7,8 +7,11 @@ import {
   APPLICATION_REJECTED_ROUTING_KEY,
   INTERVIEW_SCHEDULED_EVENT_TYPE,
   INTERVIEW_SCHEDULED_ROUTING_KEY,
+  INTERVIEW_UPDATED_EVENT_TYPE,
+  INTERVIEW_UPDATED_ROUTING_KEY,
   buildDomainEvent,
 } from "../../events/event-contracts.js";
+import { syncApplicationChat } from "../../clients/communication-client.js";
 import { publishDomainEvent } from "../../events/rabbitmq-publisher.js";
 import { toLocalSchedule, toUtcSchedule } from "./interview-timezone.js";
 import {
@@ -209,6 +212,7 @@ export async function scheduleInterview(rawBody: unknown, recruiterId: string): 
   const eventLocation = input.format === "VIDEO" ? input.meetingUrl : input.location;
   const scheduledPayload = {
     applicationId: String(app.id),
+    interviewId: String(created.id),
     jobTitle: app.jobTitle ?? "Job",
     companyName: app.companyName ?? "Company",
     candidateUserId: app.candidateUserId,
@@ -259,6 +263,24 @@ export async function updateInterview(
     timezone: resolvedSchedule.timezone,
     ...resolvedFormat,
   });
+  const previousLocation = existing.format === "VIDEO" ? existing.meetingUrl : existing.location;
+  const updatedLocation = updated.format === "VIDEO" ? updated.meetingUrl : updated.location;
+  const scheduleChanged = existing.startsAt.getTime() !== updated.startsAt.getTime();
+  const locationChanged = previousLocation !== updatedLocation;
+  if (scheduleChanged || locationChanged) {
+    const candidateUserId = updated.application.candidateUserId;
+    if (candidateUserId) {
+      await publishBestEffort(INTERVIEW_UPDATED_ROUTING_KEY, buildDomainEvent(INTERVIEW_UPDATED_EVENT_TYPE, {
+        applicationId: String(updated.application.id),
+        interviewId: String(updated.id),
+        jobTitle: updated.application.jobTitle ?? "Job",
+        companyName: updated.application.companyName ?? "Company",
+        candidateUserId,
+        scheduledAt: scheduledAtWithOffset(updated.startsAt, updated.timezone as SupportedTimezone),
+        ...(updatedLocation ? { location: updatedLocation } : {}),
+      }));
+    }
+  }
   return toCandidateInterviewDetailDto(updated);
 }
 
@@ -301,6 +323,7 @@ export async function decideInterview(
     recruiterId,
     decidedAt: new Date(),
   });
+  if (decision === "REJECTED") void syncApplicationChat(updatedApp.id);
   const eventType = decision === "ACCEPTED" ? APPLICATION_ACCEPTED_EVENT_TYPE : APPLICATION_REJECTED_EVENT_TYPE;
   const routingKey = decision === "ACCEPTED" ? APPLICATION_ACCEPTED_ROUTING_KEY : APPLICATION_REJECTED_ROUTING_KEY;
   if (updatedApp.candidateUserId) await publishBestEffort(routingKey, buildDomainEvent(eventType, {

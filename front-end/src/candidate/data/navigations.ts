@@ -1,10 +1,5 @@
 export const candidateNavigationItems = [
     {
-        label: 'Dashboard',
-        icon: 'grid_view',
-        href: '/dashboard',
-    },
-    {
         label: 'Jobs',
         icon: 'work_outline',
         href: '/candidate/jobs',
@@ -25,5 +20,3 @@ export const candidateNavigationItems = [
         href: '/candidate/messages',
     },
 ];
-
-// Notifications w Profile mazalin disabled, kifma kano.
